@@ -418,6 +418,14 @@ class Game {
   }
   addBuild(type, x, z, o = {}) { if (!o.free) { const err = this.checkBuild(type, x, z); if (err) return { err }; if (BUILDS[type].cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(BUILDS[type].cost); } const b = { id: this.uid++, type, x, z, name: BUILDS[type].name.split(',')[0], cost: BUILDS[type].cost, built: this.stamp(), served: 0, served0: 0, ...o, y: this.T.h(x, z), in: 0 }; delete b.free; this.builds.push(b); if (!o.free) { this.graph(); this.goals(); } return b; }
   refund(o) { return Math.round((this.stamp() - o.built < 45 ? 1 : .35) * (o.cost + (o.cannons && o.m ? o.m * CANNON_M : 0))); }
+  // modernisation sur place : mêmes gares, reprise de l'ancien matériel
+  upgrades(l) { const K = Object.keys(LIFTS); return K.slice(K.indexOf(l.type) + 1).map(type => { const e = evalLift(this.T, type, l.a, l.b); return { type, e, back: this.refund(l), cost: Math.max(0, e.cost - this.refund(l)), min: Math.round(e.len / LIFTS[type].speed) }; }).filter(u => !u.e.err); }
+  upgrade(l, type) {
+    const u = this.upgrades(l).find(q => q.type === type); if (!u) return 'Modernisation impossible'; if (u.cost > this.cash) return 'Budget insuffisant';
+    const k = u.e.len / l.len, old = LIFTS[l.type].name.split(' ')[0]; this.spend(u.cost); for (const a of this.agents) if (a.st === 'lift' && a.o === l) a.d *= k;
+    if (l.name.startsWith(old + ' ')) l.name = LIFTS[type].name.split(' ')[0] + l.name.slice(old.length);
+    Object.assign(l, u.e, { type, wear: 0, broken: 0, windOff: false, credit: 0, built: this.stamp() }); this.graph(); this.goals(); return '';
+  }
   remove(o) {
     this.spend(-this.refund(o)); this.agents = this.agents.filter(a => a.o !== o || (a.st === 'hub')); for (const k of ['lifts', 'pistes', 'builds']) this[k] = this[k].filter(x => x !== o);
     this.agents.forEach(a => { if (a.st === 'hub') a.o = null; }); this.graph(); }
