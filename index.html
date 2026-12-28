@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ma station de ski</title>
+<meta name="claude:search" content="Jeu de simulation et de gestion d’une station de ski en 3D, dans l’esprit d’un tycoon. On choisit son massif, on trace les pistes, on installe téléskis, télésièges et télécabines, on fixe le prix des forfaits et on compose avec la météo, la neige et les avalanches. Montagne enneigée en 3D avec skieurs animés, panneaux blancs et accents rouges.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Vue 3D de la station"></canvas>
+
+<div id="load"><h1>Ma station de ski</h1><p id="loadmsg">Préparation de la montagne…</p></div>
+
+<main id="menu" hidden>
+  <h1>Ma station de ski</h1>
+  <p class="lead">Choisis un massif, trace tes pistes, installe les remontées et fais vivre la station pendant 40 jours de saison.</p>
+  <div id="massifs" role="radiogroup" aria-label="Massif"></div>
+  <p id="mdesc"></p>
+  <dl id="mstats"></dl>
+  <label for="sname">Nom de la station</label>
+  <input id="sname" maxlength="28" value="Val Blanc" autocomplete="off">
+  <div class="row"><button id="start" class="go">Créer la station</button><button id="reroll">Autre relief</button></div>
+  <button id="resume" class="wide" hidden></button>
+  <p id="keep" class="note" hidden>Créer une nouvelle station remplacera cette partie.</p>
+</main>
+
+<div id="hud" hidden>
+  <header id="top">
+    <div class="money"><b data-l="cash"></b><span data-l="name"></span></div>
+    <div><b data-l="on"></b><span>skieurs</span></div>
+    <div><b data-l="sat"></b><span>satisfaction</span></div>
+    <div class="opt"><b data-l="rep"></b><span>réputation</span></div>
+    <button id="wxbtn" aria-label="Météo et prévisions"><i id="wxi"></i><b data-l="temp"></b><span data-l="wind"></span></button>
+    <div class="clock"><b data-l="clock"></b><span data-l="day"></span></div>
+    <div id="speed" role="group" aria-label="Vitesse"></div>
+  </header>
+  <section id="goal"><span>Objectif</span><p data-l="goal"></p><b data-l="prize"></b></section>
+  <div id="toasts" aria-live="polite"></div>
+  <aside id="panel" hidden></aside>
+  <div id="build" hidden><p id="btext"></p><div class="row" id="bbtn"></div></div>
+  <div id="camb" role="group" aria-label="Caméra"></div>
+  <nav id="bar"></nav>
+</div>
+<button id="unride" hidden>Quitter la caméra embarquée</button>
+<div id="modal" hidden><div id="mbox" role="dialog" aria-modal="true"></div></div>
+
+<script src="three.min.js"></script>
+<script src="sim.js"></script>
+<script src="world.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
