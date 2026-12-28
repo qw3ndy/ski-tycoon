@@ -60,8 +60,7 @@ class World {
       const c = zoneXZ(key), G = T.tiles[key], pos = new Float32Array(n * n * 3), idx = new Uint32Array(GN * GN * 6);
       for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { pos[k * 3] = c.x - HALF + i * step; pos[k * 3 + 1] = G[k]; pos[k * 3 + 2] = c.z - HALF + j * step; }
       for (let j = 0, q = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const a = j * n + i; idx.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], q); q += 6; }
-      const geo = mk(pos, idx), N = geo.attributes.normal, d = .6; // normales des bords, continues entre parcelles
-      for (let i = 0; i < n; i++) for (const k of [i, (n - 1) * n + i, i * n, i * n + n - 1]) { const x = pos[k * 3], z = pos[k * 3 + 2], v = V(T.f(x - d, z) - T.f(x + d, z), 2 * d, T.f(x, z - d) - T.f(x, z + d)).normalize(); N.setXYZ(k, v.x, v.y, v.z); }
+      const geo = mk(pos, idx); this.edges(geo);
       const tex = document.createElement('canvas'); tex.width = tex.height = this.small && key !== '0,0' ? 1024 : 2048; const map = new T3.CanvasTexture(tex); map.flipY = false; map.colorSpace = T3.SRGBColorSpace; map.anisotropy = 8;
       const mesh = new T3.Mesh(geo, this.groundMat(map, c)); mesh.receiveShadow = mesh.castShadow = true; this.stat.add(mesh); this.lands[key] = { mesh, map, tex, c }; if (key !== '0,0') this.plantTile(c);
     }
@@ -72,6 +71,14 @@ class World {
     this.far = new T3.Mesh(mk(bp, new Uint32Array(bi)), this.farMat); this.stat.add(this.far); this.snowKey = '';
     this.box = Object.values(this.lands).reduce((b, l) => [Math.min(b[0], l.c.x - HALF), Math.max(b[1], l.c.x + HALF), Math.min(b[2], l.c.z - HALF), HALF], [0, 0, 0, HALF]);
   }
+  // normales des bords, continues entre parcelles
+  edges(geo) { const T = this.T, pos = geo.attributes.position.array, N = geo.attributes.normal, n = GN + 1, d = .9; for (let i = 0; i < n; i++) for (const k of [i, (n - 1) * n + i, i * n, i * n + n - 1]) { const x = pos[k * 3], z = pos[k * 3 + 2], v = V(T.h(x - d, z) - T.h(x + d, z), 2 * d, T.h(x, z - d) - T.h(x, z + d)).normalize(); N.setXYZ(k, v.x, v.y, v.z); } }
+  // après terrassement : remet le sol, les arbres et les rochers à la bonne hauteur
+  reland() {
+    const T = this.T; for (const key in this.lands) { const g = this.lands[key].mesh.geometry, p = g.attributes.position, G = T.tiles[key]; let ch = false; for (let k = 0; k < G.length; k++) if (p.array[k * 3 + 1] !== G[k]) { p.array[k * 3 + 1] = G[k]; ch = true; } if (ch) { p.needsUpdate = true; g.computeVertexNormals(); this.edges(g); g.attributes.normal.needsUpdate = true; g.computeBoundingSphere(); } }
+    for (const { L } of this.forests) for (const t of L) if (T.inside(t.x, t.z)) t.y = T.h(t.x, t.z); this.placeRocks(); this.snowKey = '';
+  }
+  placeRocks() { const { rm, rk } = this.rocks, o = new T3.Object3D(); rk.forEach(([x, z, s, r], i) => { o.position.set(x, this.T.h(x, z), z); o.scale.set(s, s * .8, s * 1.2); o.rotation.y = r; o.updateMatrix(); rm.setMatrixAt(i, o.matrix); }); rm.instanceMatrix.needsUpdate = true; }
   paintSnow(depth) {
     const key = depth.map(d => Math.round(d / 1.5)).join(); if (key === this.snowKey) return; this.snowKey = key; const T = this.T;
     const A = C('#fbfdff'), A2 = C('#e6eefa'), G1 = C('#8c9a55'), G2 = C('#a08f5c'), R1 = C('#6f6a70'), R2 = C('#8b8480'), c = C('#fff'), tmp = C('#fff');
@@ -93,7 +100,7 @@ class World {
     }
     this.addForest(L); this.placeTrees();
     const rk = [], rg = merged([[new T3.IcosahedronGeometry(1, 0), '#77727a'], [new T3.IcosahedronGeometry(.8, 0), '#f3f7fc', 0, .42, 0]]); for (let t = 0; t < 700 && rk.length < 130; t++) { const x = (R() - .5) * 240, z = (R() - .5) * 200 - 25, e = T.e(T.h(x, z)); if (e > .4 && T.slope(x, z) > .35) rk.push([x, z, .5 + R() * 1.5, R() * 6]); }
-    const rm = new T3.InstancedMesh(rg, this.mat, rk.length), o = new T3.Object3D(); rk.forEach(([x, z, s, r], i) => { o.position.set(x, T.h(x, z), z); o.scale.set(s, s * .8, s * 1.2); o.rotation.y = r; o.updateMatrix(); rm.setMatrixAt(i, o.matrix); }); rm.castShadow = true; this.stat.add(rm);
+    const rm = new T3.InstancedMesh(rg, this.mat, rk.length); this.rocks = { rm, rk }; this.placeRocks(); rm.frustumCulled = false; rm.castShadow = true; this.stat.add(rm);
   }
   addForest(L) {
     const g = merged([[cyl(.16, .2, .8, 5), '#5b4334', 0, .3, 0], [cone(1.25, 2, 7), '#2b5a45', 0, 1.5, 0], [cone(.98, 1.7, 7), '#34684e', 0, 2.5, 0], [cone(.66, 1.4, 7), '#dfeaf0', 0, 3.4, 0]]), m = new T3.InstancedMesh(g, this.mat, L.length); m.castShadow = true; this.stat.add(m); this.forests.push({ m, L });
@@ -195,6 +202,7 @@ class World {
   ring(p, r, c) { const s = []; for (let i = 0; i <= 40; i++) s.push({ x: p.x + Math.cos(i / 20 * Math.PI) * r, z: p.z + Math.sin(i / 20 * Math.PI) * r }); this.ghost.add(this.strip(s, .35, () => c, .95)); }
   ghostPiste(pts, e, snap, flat) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e && e.s.length > 1) this.ghost.add(this.strip(e.s, flat ? 5 : 3.4, p => p.up ? '#ffb300' : flat ? FLAT.color : DIFFS[DIFFS.findIndex(d => p.g <= d.max)].color)); pts.forEach(p => this.dot(p, '#fff')); if (snap) this.ring(snap, 4, '#ffcf33'); }
   ghostLift(e, a, snap) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e) { const c = e.err ? '#e0342b' : '#16243a', K = []; e.P.forEach((p, i) => { K.push([cyl(.25, .35, p.y - p.gy, 7), c, p.x, (p.y + p.gy) / 2, p.z]); if (i) { const q = e.P[i - 1], L = p.d - q.d, b = box(.4, .3, L); b.rotateX(-Math.asin((p.y - q.y) / L)); K.push([b, c, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, Math.atan2(p.x - q.x, p.z - q.z)]); } }); this.ghost.add(new T3.Mesh(merged(K), this.mat)); this.dot(e.a, c, 1.5); this.dot(e.b, c, 1.5); this.tag('Bas', c, e.a.x, e.a.y + 4, e.a.z, null, this.ghost); this.tag('Haut', c, e.b.x, e.b.y + 4, e.b.z, null, this.ghost); } else if (a) this.dot(a, '#16243a', 1.5); if (snap) this.ring(snap, 4, '#ffcf33'); }
+  ghostEarth(p, r, ok) { this.clear(this.ghost); if (p) { this.ring(p, r, ok ? '#ffcf33' : '#e0342b'); this.ring(p, r * .4, ok ? '#ffcf33' : '#e0342b'); } }
   ghostBuild(p, ok) { this.clear(this.ghost); if (p) { this.ring(p, 5, ok ? '#1c9a55' : '#e0342b'); this.dot(p, ok ? '#1c9a55' : '#e0342b', 1.4); } }
   ghostZones(list, on) { this.clear(this.ghost); for (const z of list) { const c = zoneXZ(z.key), r = HALF - 3, s = []; for (const [a, b, d, e] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) for (let i = 0; i < 40; i++) s.push({ x: c.x + r * lerp(a, d, i / 40), z: c.z + r * lerp(b, e, i / 40) }); s.push({ ...s[0] }); const y = z.key === on; this.ghost.add(this.strip(s, y ? 2.4 : 1.3, () => (y ? '#d9342b' : '#ffcf33'), .95)); this.tag(z.name, y ? '#d9342b' : '#16243a', c.x, this.T.h(c.x, c.z) + 12, c.z, null, this.ghost); } }
   select(o) { this.clear(this.ghost); if (!o) return; if (o.s) this.ghost.add(this.strip(o.s, 4.6, () => '#ffcf33', .45)); else if (o.P) { this.ring(o.a, 6, '#ffcf33'); this.ring(o.b, 6, '#ffcf33'); } else this.ring(o, 7, '#ffcf33'); }

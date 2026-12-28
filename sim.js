@@ -21,6 +21,14 @@ const ZONES = {
   '-1,-1': { name: 'Cirque nord-ouest', cost: 240000, near: ['-1,0', '0,-1'], text: 'En altitude, derrière le vallon ouest.' },
   '1,-1': { name: 'Cirque nord-est', cost: 240000, near: ['1,0', '0,-1'], text: 'En altitude, derrière le vallon est.' },
 };
+// outils de terrassement : k est l'intensité d'un coup de pinceau
+const EARTH = {
+  steep: { name: 'Raidir', cost: 60, text: 'Accentue la pente dans le sens de la descente. Idéal pour obtenir du rouge ou du noir.' },
+  up: { name: 'Élever', cost: 90, text: 'Crée une butte ou rehausse un sommet.' },
+  down: { name: 'Creuser', cost: 80, text: 'Creuse un vallon ou abaisse une bosse.' },
+  flat: { name: 'Aplanir', cost: 60, text: 'Adoucit la pente : pratique pour une piste verte ou une liaison.' },
+};
+const SIZES = { 10: 'Petit', 16: 'Moyen', 26: 'Grand' };
 const zoneXZ = k => { const [i, j] = k.split(',').map(Number); return { x: i * 2 * HALF, z: j * 2 * HALF }; };
 const LIFTS = {
   teleski: { name: 'Téléski', cap: 800, speed: 1.6, base: 40000, perM: 60, day: 450, wind: 85, max: 950, comfort: -1, gap: 6, text: 'Bon marché et peu sensible au vent. Fatigant.' },
@@ -115,6 +123,18 @@ class Terrain {
     return h;
   }
   f(x, z) { const h = this.raw(x, z), k = smooth(50, 25, Math.hypot(x * .8, z - 100)); return lerp(h, this.vh, k); }
+  // coup de pinceau ; renvoie de quoi l'annuler. Le village reste plat.
+  edit(type, x, z, r) {
+    const W = 2 * HALF, st = W / GN, hc = this.h(x, z), back = [], u = r * .4, gx = this.h(x + u, z) - this.h(x - u, z), gz = this.h(x, z + u) - this.h(x, z - u), gl = Math.hypot(gx, gz) || 1;
+    for (const key in this.tiles) {
+      const c = zoneXZ(key), g = this.tiles[key], x0 = c.x - HALF, z0 = c.z - HALF, i0 = Math.max(0, Math.ceil((x - r - x0) / st)), i1 = Math.min(GN, Math.floor((x + r - x0) / st)), j0 = Math.max(0, Math.ceil((z - r - z0) / st)), j1 = Math.min(GN, Math.floor((z + r - z0) / st));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const px = x0 + i * st, pz = z0 + j * st, q = ((px - x) ** 2 + (pz - z) ** 2) / (r * r); if (q >= 1) continue; const w = (1 - q) ** 2 * smooth(32, 46, Math.hypot(px * .8, pz - 100)), k = j * (GN + 1) + i, h = g[k]; if (!w) continue;
+        const d = type === 'up' ? r * .2 : type === 'down' ? -r * .2 : type === 'flat' ? (hc - h) * .6 : ((px - x) * gx + (pz - z) * gz) / gl * .24; back.push([g, k, h]); g[k] = clamp(h + d * w, Math.min(h, this.vh - 8), Math.max(h, this.max + 30));
+      }
+    } return back;
+  }
+  revert(back) { for (let i = back.length - 1; i >= 0; i--) back[i][0][back[i][1]] = back[i][2]; }
   tile(x, z) { const i = Math.floor((x + HALF) / (2 * HALF)), j = Math.floor((z + HALF) / (2 * HALF)); return i < -1 || i > 1 || j < -1 || j > 0 ? undefined : this.grid[i + 1 + (j + 1) * 3]; }
   // vrai si le point est dans le domaine acheté, à r près du bord
   inside(x, z, r = 0) { return !!(r ? this.tile(x - r, z - r) && this.tile(x + r, z - r) && this.tile(x - r, z + r) && this.tile(x + r, z + r) : this.tile(x, z)); }
@@ -167,6 +187,8 @@ function evalPiste(T, pts, park) {
   let err = ''; if (!s.every(p => T.inside(p.x, p.z, 1.5))) err = OUT; else if (len < 22) err = 'Piste trop courte'; else if (rise > 2.8) err = 'La piste remonte (partie barrée)'; else if (steep > .85) err = 'Trop raide pour une piste'; else if (park && len < 44) err = 'Trop court pour des sauts (550 m minimum)'; else if (park && (s[0].y - s[s.length - 1].y) / len < .1) err = 'Pas assez de pente pour les sauts';
   return { s, len, m: Math.round(len * M), steep, diff, drop: Math.round((s[0].y - s[s.length - 1].y) * M), err, cost: Math.round(len * M * (park ? PARK.perM : PISTE_M) / 100) * 100 };
 }
+// simplifie une ligne (Douglas-Peucker)
+function thin(P, tol) { if (P.length < 3) return P; const a = P[0], b = P[P.length - 1], L = dist(a, b) || 1; let k = 0, m = 0; for (let i = 1; i < P.length - 1; i++) { const p = P[i], t = clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (L * L), 0, 1), d = Math.hypot(p.x - a.x - t * (b.x - a.x), p.z - a.z - t * (b.z - a.z)); if (d > m) { m = d; k = i; } } return m > tol ? [...thin(P.slice(0, k + 1), tol).slice(0, -1), ...thin(P.slice(k), tol)] : [a, b]; }
 // liaison plate : se parcourt dans les deux sens, terrain presque horizontal
 function evalFlat(T, pts) {
   const s = spline(pts); s.forEach(p => p.y = T.h(p.x, p.z)); let len = 0; s[0].d = 0; for (let i = 1; i < s.length; i++) { len += dist(s[i], s[i - 1]); s[i].d = len; }
@@ -198,7 +220,7 @@ class Game {
     Object.assign(this, { day: 1, season: 1, time: 440, cash: this.massif.cash, loan: 0, rep: 45, goal: 0, uid: 1, pass: 28, passPm: 19, meal: 16, room: 75, groomers: 1, autoPida: false, autoCannon: true,
       depth: this.massif.snow.slice(), snow24: 0, risk: 1, history: [], totals: { visitors: 0, net: 0, sat: 0, satW: 0 }, wx: [], last: null, seasonEnd: false, broke: false });
     this.lifts = []; this.pistes = []; this.builds = []; this.agents = []; this.log = []; this.maxAgents = 600; this.version = 0;
-    this.zones = ['0,0']; if (o.save) this.load(o.save); else for (let i = 0; i < 6; i++) this.addWx();
+    this.zones = ['0,0']; this.edits = []; this.undo = []; if (o.save) this.load(o.save); else for (let i = 0; i < 6; i++) this.addWx();
     this.newBook(); this.graph(); this.arr = []; this.planned = false;
     if (this.time > 480 && this.time < CLOSE) this.plan(true);
   }
@@ -433,7 +455,7 @@ class Game {
     const fair = Math.round(this.fair()); if (this.pass > fair) add('cher', 1.6, `Baisse le forfait vers ${fair} €`, `À ${this.pass} €, il est trop cher pour ${this.km().toFixed(1).replace('.', ',')} km de pistes. Agrandir le domaine permettra de le remonter.`, { t: `Passer à ${fair} €`, k: 'pass', v: fair });
     const wait = l => (l.rides ? l.ws / l.rides : l.rides0 ? l.ws0 / l.rides0 : 0) || 0, L = this.lifts.filter(l => l.conn).sort((a, b) => wait(b) - wait(a))[0];
     if (L) { const u = this.upgrades(L).find(q => LIFTS[q.type].cap > LIFTS[L.type].cap); add('attente', 1.3, `Réduis l’attente à ${L.name}`, `On y attend ${Math.max(1, Math.round(wait(L)))} min en moyenne. ${u ? `Un ${LIFTS[u.type].name.toLowerCase()} y ferait passer ${f(LIFTS[u.type].cap)} pers./h au lieu de ${f(LIFTS[L.type].cap)}.` : 'Construis une deuxième remontée à côté pour partager le flux.'}`, u ? { t: 'Moderniser', k: 'sel', v: L.id } : { t: 'Voir les remontées', k: 'tab', v: 'lift' }); }
-    const H = this.lifts.find(l => l.conn && !this.hubs[l.hb].out.some(o => o.k === 'p' && !o.o.park && o.o.diff < 2)); add('dur', 1.5, H ? `Trace une piste facile depuis ${H.name}` : 'Ajoute des pistes vertes et bleues', H ? 'Son sommet ne propose aucune verte ni bleue : les débutants y sont coincés. Fais de larges virages pour adoucir la pente.' : 'Certains skieurs se retrouvent sur des pistes trop raides. Pars de chaque sommet avec au moins une piste facile.', { t: 'Tracer une piste', k: 'draw' });
+    const H = this.lifts.find(l => l.conn && !this.hubs[l.hb].out.some(o => o.k === 'p' && !o.o.park && o.o.diff < 2)); add('dur', 1.5, H ? `Trace une piste facile depuis ${H.name}` : 'Ajoute des pistes vertes et bleues', H ? 'Son sommet ne propose aucune verte ni bleue : les débutants y sont coincés. Fais de larges virages pour adoucir la pente.' : 'Certains skieurs se retrouvent sur des pistes trop raides. Pars de chaque sommet avec au moins une piste facile.', { t: 'Tracé automatique', k: 'auto', v: 1 });
     const bad = P.slice().sort((a, b) => a.q - b.q)[0], need = Math.ceil(this.pistes.reduce((a, p) => a + (p.conn ? p.m : 0), 0) / GROOMER.m), thin = P.find(p => this.pdepth(p) < 25 && !p.cannons);
     if (bad) add('neige', 1.4, need > this.groomers ? `Achète ${need - this.groomers > 1 ? need - this.groomers + ' dameuses' : 'une dameuse'}` : `Soulage ${bad.name}`, need > this.groomers ? `Tu en as ${this.groomers}, il en faut ${need} pour damer tout le domaine chaque nuit.` : 'Elle s’abîme dans la journée car trop de monde y passe. Trace une autre piste depuis le même sommet.', need > this.groomers ? { t: 'Ouvrir Neige', k: 'tab', v: 'snow' } : { t: 'Tracer une piste', k: 'draw' });
     if (thin && !thin.flat) out.push({ w: .5, title: `Équipe ${thin.name} de canons`, text: `Il n’y reste que ${this.pdepth(thin)} cm de neige. Elle ferme sous 15 cm.`, act: { t: 'Voir la piste', k: 'sel', v: thin.id } });
@@ -456,7 +478,7 @@ class Game {
       if (!now) { const c = this.lifts.some(q => q.conn) && P.length; add(c ? 'Rouvre tes pistes et remontées' : 'Relie une remontée et une piste au village', c ? 'Tout est fermé en ce moment. Vérifie la neige, le vent et le risque d’avalanche.' : 'Sans domaine ouvert, personne ne vient.', { t: c ? 'Ouvrir Neige' : 'Voir les pistes', k: 'tab', v: c ? 'snow' : 'piste' }); return; }
       if (this.pass > fair) C.push([gain({ pass: fair }), `Baisse le forfait vers ${fair} €`, 'C’est le prix que les skieurs jugent juste pour ton domaine.', { t: `Passer à ${fair} €`, k: 'pass', v: fair }]);
       else { const v = Math.max(10, Math.round(this.pass * .85)); C.push([gain({ pass: v }) * .6, `Baisse le forfait à ${v} € le temps d’atteindre l’objectif`, 'Tu gagneras moins par personne, mais tu attireras plus de monde.', { t: `Passer à ${v} €`, k: 'pass', v }]); }
-      C.push([gain({ km: 2 }), 'Ajoute 2 km de pistes', `Tu en as ${km1(km)} km. Plus le domaine est grand, plus on vient de loin.`, draw]); const miss = [0, 1, 2, 3].filter(d => !P.some(p => !p.park && p.diff === d)); if (miss.length) C.push([gain({ kinds: 1 }), `Trace une piste ${DIFFS[miss[0]].name}`, 'Chaque nouvelle couleur attire un public différent.', draw]);
+      C.push([gain({ km: 2 }), 'Ajoute 2 km de pistes', `Tu en as ${km1(km)} km. Plus le domaine est grand, plus on vient de loin.`, draw]); const miss = [0, 1, 2, 3].filter(d => !P.some(p => !p.park && p.diff === d)); if (miss.length) C.push([gain({ kinds: 1 }), `Trace une piste ${DIFFS[miss[0]].name}`, 'Chaque nouvelle couleur attire un public différent.', { t: 'Tracé automatique', k: 'auto', v: miss[0] }]);
       if (km > 10 && this.offers().length) C.push([gain({ km: 5 }) * .5, 'Achète une parcelle voisine', 'De la place pour un nouveau secteur, donc bien plus de pistes.', { t: 'Voir les parcelles', k: 'tab', v: 'house' }]);
       const lots = gain({ cars: 400 }); if (lots > 20) C.push([lots, 'Construis un parking', 'Les places limitent déjà la fréquentation.', { t: 'Placer un parking', k: 'build', v: 'parking' }]);
       C.filter(c => c[0] > 5).sort((a, b) => b[0] - a[0]).slice(0, 3).forEach(c => add(c[1], `${c[2]} Environ +${f(c[0])} skieurs demain.`, c[3]));
@@ -471,7 +493,7 @@ class Game {
       const N = t.includes('20') ? 20 : 8; prog = [km, N, 'km de pistes reliées']; const c = this.lifts.filter(q => q.conn).map(q => [this.hubs[q.hb].out.filter(o => o.k === 'p').length, q]).sort((a, b) => a[0] - b[0])[0]; const one = Math.round((N - km) * 1000);
       if (c && c[0] < 4) add(`Trace d’autres pistes depuis ${c[1].name}`, `Son sommet ne dessert que ${c[0]} piste${c[0] > 1 ? 's' : ''}. Il manque ${km1(one / 1000)} km, soit environ ${f(Math.round(one * PISTE_M / 1000) * 1000)} €.`, draw); add('Fais de larges virages', 'Une piste sinueuse est plus longue et plus facile. Les liaisons plates ne comptent pas.', null); add('Ouvre un nouveau secteur', 'Une remontée qui part d’un sommet existant double vite tes possibilités.', { t: 'Voir les remontées', k: 'tab', v: 'lift' }); if (this.offers().length && km > 5) add('Agrandis ton terrain', 'Une parcelle voisine offre autant de place que le terrain de départ.', { t: 'Voir les parcelles', k: 'tab', v: 'house' });
     } else if (t.includes('quatre couleurs')) {
-      const miss = [0, 1, 2, 3].filter(d => !P.some(p => p.diff === d)); prog = [4 - miss.length, 4, 'couleurs']; const how = ['Pente maximale de 22 %. Traverse la montagne en biais, ou pars d’une remontée courte près du village.', 'Entre 22 et 34 % : de larges virages suffisent en général.', 'Entre 34 et 50 % : descends assez droit dans les zones rouges du terrain.', 'Plus de 50 % : pars d’un sommet raide et descends tout droit dans les zones sombres.']; miss.forEach(d => add(`Trace une piste ${DIFFS[d].name}`, how[d], draw));
+      const miss = [0, 1, 2, 3].filter(d => !P.some(p => p.diff === d)); prog = [4 - miss.length, 4, 'couleurs']; const how = ['Pente maximale de 22 %. Traverse la montagne en biais, ou pars d’une remontée courte près du village.', 'Entre 22 et 34 % : de larges virages suffisent en général.', 'Entre 34 et 50 % : descends assez droit dans les zones rouges du terrain.', 'Plus de 50 % : pars d’un sommet raide. Si le relief ne suffit pas, le tracé automatique te propose de raidir la montagne.']; miss.forEach(d => add(`Trace une piste ${DIFFS[d].name}`, how[d], { t: 'Tracé automatique', k: 'auto', v: d }));
     } else if (t.includes('réputation')) { prog = [this.rep, 80, 'de réputation']; const s = l ? l.sat : 0; add(s > 80 ? 'Continue comme ça' : 'Dépasse 80 % de satisfaction', s > 80 ? 'Chaque bonne journée rapproche ta réputation de ta satisfaction.' : `La réputation suit la satisfaction, un peu chaque jour. Dernière journée : ${f(s)} %.`, null); this.satTips().slice(0, 3).forEach(x => out.push(x)); }
     else if (t.includes('freestyle')) add('Trace ou transforme une piste', 'Il faut au moins 550 m et une pente régulière. Tu peux aussi ouvrir une piste existante et toucher « Ajouter bosses et sauts ».', { t: 'Tracer', k: 'park' });
     return { goal: t, prize: g.r, prog, tips: out.slice(0, 4) };
@@ -488,7 +510,7 @@ class Game {
   addPiste(pts, o = {}) {
     const e = o.flat ? evalFlat(this.T, pts) : evalPiste(this.T, pts, o.park); if (!o.free) { if (e.err) return { err: e.err }; if (e.cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(e.cost); }
     const p = { id: this.uid++, name: o.flat ? 'Liaison ' + (this.pistes.filter(p => p.flat).length + 1) : PNAMES[this.pistes.filter(p => !p.flat).length % PNAMES.length], open: true, art: 0, q: 1, cannons: false, runs: 0, runs0: 0, built: this.stamp(), ...o, ...e, pts: pts.map(q => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1) })), n: 0 };
-    const ys = p.s.map(s => s.y).sort((a, b) => a - b); p.e = this.T.e(ys[Math.floor(ys.length * .25)]); delete p.free; this.pistes.push(p); if (!o.free) { this.graph(); this.goals(); } return p;
+    const ys = p.s.map(s => s.y).sort((a, b) => a - b); p.e = this.T.e(ys[Math.floor(ys.length * .25)]); p.bb = [0, 0, 0, 0]; delete p.free; this.pistes.push(p); if (!o.free) { this.graph(); this.goals(); } return p;
   }
   checkBuild(type, x, z) {
     const T = this.T, near = Math.hypot(x * .5, z - 95); if (!T.inside(x, z, 6)) return OUT; if (T.slope(x, z) > .42) return 'Terrain trop pentu';
@@ -500,6 +522,60 @@ class Game {
   // transforme une piste existante en piste freestyle
   parkOffer(p) { if (!p.s || p.flat || p.park) return null; const e = evalPiste(this.T, p.pts, true); return e.err ? { err: e.err } : { cost: Math.max(0, e.cost - p.cost), full: e.cost }; }
   makePark(p) { const o = this.parkOffer(p); if (!o || o.err) return (o && o.err) || 'Impossible'; if (o.cost > this.cash) return 'Budget insuffisant'; this.spend(o.cost); p.park = true; p.cost = o.full; this.status(); this.route(); this.goals(); this.version++; return ''; }
+  // ---------- terrassement ----------
+  earthCost(type, r) { return Math.round(EARTH[type].cost * r * r / 100) * 100 / (r > 20 ? 1.25 : 1); }
+  // recalcule ce qui touche la zone ; renvoie le nom de ce qui deviendrait inutilisable
+  touched(x, z, r) {
+    const near = b => b[0] < x + r + 3 && b[1] > x - r - 3 && b[2] < z + r + 3 && b[3] > z - r - 3, todo = [];
+    for (const p of this.pistes) if (near(p.bb)) { const e = p.flat ? evalFlat(this.T, p.pts) : evalPiste(this.T, p.pts, p.park); if (e.err) return { bad: p.name }; todo.push([p, e]); }
+    for (const l of this.lifts) if (near([Math.min(l.a.x, l.b.x), Math.max(l.a.x, l.b.x), Math.min(l.a.z, l.b.z), Math.max(l.a.z, l.b.z)])) { const e = evalLift(this.T, l.type, l.a, l.b); if (e.err || dist(e.a, l.a) > 1) return { bad: l.name }; todo.push([l, e]); }
+    return { todo };
+  }
+  reshape(x, z, r) {
+    const { todo, bad } = this.touched(x, z, r); if (bad) return bad;
+    for (const [o, e] of todo) { const k = e.len / o.len, c = o.cost; for (const a of this.agents) if (a.o === o && a.d) { a.d *= k; if (a.d2) a.d2 *= k; } Object.assign(o, e, { cost: c }); if (o.s) { const ys = o.s.map(s => s.y).sort((a, b) => a - b); o.e = this.T.e(ys[Math.floor(ys.length * .25)]); } }
+    for (const b of this.builds) if (dist(b, { x, z }) < r + 8) b.y = this.T.h(b.x, b.z); return '';
+  }
+  earthErr(type, x, z, r) { return !this.T.inside(x, z, r + 1) ? 'Trop près du bord de ton terrain' : Math.hypot(x * .8, z - 100) < 36 ? 'Le village ne peut pas être modifié' : this.builds.some(b => dist(b, { x, z }) < r * .6 + 4) ? 'Trop près d’un bâtiment' : this.edits.length >= 800 ? 'Trop de travaux sur ce terrain' : ''; }
+  earth(type, x, z, r) {
+    x = +x.toFixed(1); z = +z.toFixed(1); const err = this.earthErr(type, x, z, r), cost = this.earthCost(type, r); if (err) return err; if (cost > this.cash) return 'Budget insuffisant';
+    const back = this.T.edit(type, x, z, r), bad = this.reshape(x, z, r); if (bad) { this.T.revert(back); this.reshape(x, z, r); return `Impossible : ${bad} ne serait plus utilisable`; }
+    this.spend(cost); this.edits.push([type, x, z, r]); this.undo.push({ back, cost, x, z, r }); this.graph(); this.goals(); return '';
+  }
+  earthUndo() { const u = this.undo.pop(); if (!u) return; this.T.revert(u.back); this.edits.pop(); this.spend(-u.cost); this.reshape(u.x, u.z, u.r); this.graph(); }
+  // cherche où raidir le relief pour qu'un tracé atteigne la couleur voulue, sans rien modifier
+  steepPlan(pts, want) {
+    const undo = [], plan = []; let e = evalPiste(this.T, pts), cost = 0;
+    for (let n = 0; n < 8 && e.diff < want; n++) {
+      let best = null; const step = Math.max(6, e.len / 14);
+      for (const r of [16, 26]) for (let d = 10; d < e.len - 8; d += step) {
+        const c = along(e.s, d), x = +c.x.toFixed(1), z = +c.z.toFixed(1); if (this.earthErr('steep', x, z, r)) continue;
+        const back = this.T.edit('steep', x, z, r), f = evalPiste(this.T, pts), v = f.steep - (r > 20 ? .012 : 0); if (!f.err && f.diff <= want && f.steep > e.steep + .003 && (!best || v > best.v) && !this.touched(x, z, r).bad) best = { v, x, z, r }; this.T.revert(back);
+      }
+      if (!best) break; undo.push(this.T.edit('steep', best.x, best.z, best.r)); plan.push([best.x, best.z, best.r]); cost += this.earthCost('steep', best.r); e = evalPiste(this.T, pts);
+    }
+    undo.reverse().forEach(b => this.T.revert(b)); return e.diff === want && plan.length ? { plan, cost } : null;
+  }
+  // ---------- tracé automatique ----------
+  autoEnd(a) { const l = this.lifts.filter(q => dist(q.b, a) < 9).sort((p, q) => dist(p.b, a) - dist(q.b, a))[0]; return l ? { x: l.a.x, z: l.a.z } : { x: VILLAGE.x, z: 80 }; }
+  auto(from, to, want, variant = 0) {
+    const T = this.T, y0 = T.h(from.x, from.z), y1 = T.h(to.x, to.z); if (y0 - y1 < 4) return { err: 'L’arrivée doit être plus basse que le départ' };
+    const S = 4, B = Object.keys(T.tiles).map(zoneXZ), minX = Math.min(...B.map(c => c.x)) - HALF + 3, maxX = Math.max(...B.map(c => c.x)) + HALF - 3, minZ = Math.min(...B.map(c => c.z)) - HALF + 3, maxZ = HALF - 3;
+    const ox = from.x - Math.floor((from.x - minX) / S) * S, oz = from.z - Math.floor((from.z - minZ) / S) * S, nx = Math.floor((maxX - ox) / S) + 1, nz = Math.floor((maxZ - oz) / S) + 1, N = nx * nz, H = new Float32Array(N), C = new Float32Array(N), id = p => clamp(Math.round((p.z - oz) / S), 0, nz - 1) * nx + clamp(Math.round((p.x - ox) / S), 0, nx - 1);
+    for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const x = ox + i * S, z = oz + j * S; H[k] = T.inside(x, z, 3) ? T.h(x, z) : NaN; C[k] = 1 + .9 * Math.abs(T.noise(x * .045 + variant * 5.3, z * .045 - variant * 3.7)) * (variant ? 1 : .3); if (z > 91 && Math.abs(x) < 24) C[k] = 1e3; }
+    const mark = (p, r, v) => { for (let a = -r; a <= r; a += S) for (let b = -r; b <= r; b += S) if (a * a + b * b <= r * r) { const q = { x: p.x + a, z: p.z + b }; if (dist(q, from) > 12 && dist(q, to) > 12) { const k = id(q); C[k] = Math.max(C[k], v); } } };
+    this.pistes.forEach(p => p.s.forEach((s, i) => i % 2 || mark(s, 5, 2.6))); this.builds.forEach(b => mark(b, 8, 200)); this.lifts.forEach(l => { mark(l.a, 5, 8); mark(l.b, 5, 8); });
+    const [lo, hi, under] = [[.05, .17, 0], [.2, .28, .3], [.37, .45, 1.2], [.54, .7, 2.5]][want], s0 = id(from), s1 = id(to), dirs = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if ((a || b) && (Math.abs(a) + Math.abs(b) === 3 || Math.max(Math.abs(a), Math.abs(b)) === 1)) dirs.push([a, b, Math.hypot(a, b) * S]);
+    let best = null; for (const m of [1, .86, 1.14, .74]) {
+      const D = new Float64Array(N).fill(Infinity), from_ = new Int32Array(N).fill(-1), heap = [[0, s0]]; D[s0] = 0;
+      const push = v => { let i = heap.push(v) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= v[0]) break; heap[i] = heap[p]; i = p; } heap[i] = v; }, pop = () => { const t = heap[0], v = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= v[0]) break; heap[i] = heap[c]; i = c; } heap[i] = v; } return t; };
+      while (heap.length) { const [d, k] = pop(); if (d > D[k]) continue; if (k === s1) break; const i = k % nx, j = (k - i) / nx; for (const [a, b, L] of dirs) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= nx || v >= nz) continue; const q = v * nx + u; if (H[q] !== H[q]) continue; const g = (H[k] - H[q]) / L, pen = g < 0 ? 3 - g * 60 : g > hi * m ? ((g - hi * m) / .04) ** 2 : g < lo ? under * (lo - g) / lo : 0, c = d + L * C[q] * (1 + pen); if (c < D[q]) { D[q] = c; from_[q] = k; push([c, q]); } } }
+      if (D[s1] === Infinity) continue; let P = []; for (let k = s1; k >= 0; k = from_[k]) P.push({ x: ox + (k % nx) * S, z: oz + Math.floor(k / nx) * S }); P.reverse(); P[0] = { x: from.x, z: from.z }; P[P.length - 1] = { x: to.x, z: to.z };
+      for (const soft of [2, 1, 0]) { let Q = P; for (let t = 0; t < soft; t++) Q = Q.map((p, i) => i && i < Q.length - 1 ? { x: (Q[i - 1].x + 2 * p.x + Q[i + 1].x) / 4, z: (Q[i - 1].z + 2 * p.z + Q[i + 1].z) / 4 } : p); Q = thin(Q, .8); if (Q.length > 70) Q = thin(Q, 2); if (Q.length < 2 || Q.length > 78) continue; const e = evalPiste(T, Q); if (dist(e.s[0], from) > 1) continue; const sc = (e.err ? 10 : 0) + Math.abs(e.diff - want) * 3 + e.len * .002; if (!best || sc < best.sc) best = { sc, pts: Q.map(p => ({ x: +p.x.toFixed(1), z: +p.z.toFixed(1) })), e }; if (sc < 2) break; }
+      if (best && best.sc < 2) break;
+    }
+    return best && !best.e.err ? { pts: best.pts, e: best.e } : { err: 'Aucun tracé possible ici. Essaie un autre départ ou une autre arrivée' };
+  }
   // agrandissement du terrain
   offers() { return Object.entries(ZONES).filter(([k, z]) => !this.zones.includes(k) && z.near.some(n => this.zones.includes(n))).map(([key, z]) => ({ key, ...z })); }
   buyZone(key) { const z = this.offers().find(o => o.key === key); if (!z) return 'Parcelle indisponible'; if (z.cost > this.cash) return 'Budget insuffisant'; this.spend(z.cost); this.zones.push(key); this.T.add(key); this.version++; return ''; }
@@ -517,7 +593,7 @@ class Game {
     this.agents.forEach(a => { if (a.st === 'hub') a.o = null; }); this.graph(); }
   save() {
     const r = v => Math.round(v * 100) / 100, pick = (o, k) => Object.fromEntries(k.map(q => [q, o[q]])), C = ['name', 'open', 'built'];
-    return { v: 1, massif: this.massif.id, seed: this.seed, name: this.name, zones: this.zones, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
+    return { v: 1, massif: this.massif.id, seed: this.seed, name: this.name, zones: this.zones, edits: this.edits, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
       lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'link', 'flat', 'park']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
   }
   // contrôle un fichier importé : ne garde que des valeurs connues et bornées
@@ -528,7 +604,7 @@ class Game {
     const nums = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^[a-z]{1,20}$/.test(k)).slice(0, 30).map(([k, v]) => [k, num(v, -1e9, 1e9, 0)])), wid = v => (Object.hasOwn(WX, v) ? v : 'nuages');
     const rec = h => ({ day: int(h.day, 1, DAYS, 1), season: int(h.season, 1, 999, 1), ...Object.fromEntries(['visitors', 'sat', 'inn', 'out', 'net', 'wait'].map(k => [k, num(h[k], -1e9, 1e9, 0)])), book: { in: nums(h.book && h.book.in), out: nums(h.book && h.book.out) }, talk: Object.fromEntries(Object.entries(nums(h.talk)).filter(([k]) => Object.hasOwn(TALK, k))), wx: wid(h.wx) }), obj = v => v && typeof v === 'object';
     const m = MASSIFS.find(q => q.id === r.massif), t = obj(r.totals) ? r.totals : {}, dep = arr(r.depth, 2), base = o => ({ open: o.open !== false, built: num(o.built, 0, 1e9, 0) });
-    const s = { v: 1, zones, massif: m.id, seed: int(r.seed, 1, 4294967295, 42), name: str(r.name, 'Ma station'), day: int(r.day, 1, DAYS, 1), season: int(r.season, 1, 999, 1), time: num(r.time, 0, 1439, 440), cash: num(r.cash, -1e9, 1e10, m.cash), loan: num(r.loan, 0, 1e7, 0), rep: num(r.rep, 0, 100, 45), goal: int(r.goal, 0, GOALS.length, 0),
+    const s = { v: 1, zones, edits: arr(r.edits, 800).filter(e => Array.isArray(e) && Object.hasOwn(EARTH, e[0])).map(e => [e[0], xy(e[1]), xy(e[2]), Object.hasOwn(SIZES, e[3]) ? Number(e[3]) : 16]), massif: m.id, seed: int(r.seed, 1, 4294967295, 42), name: str(r.name, 'Ma station'), day: int(r.day, 1, DAYS, 1), season: int(r.season, 1, 999, 1), time: num(r.time, 0, 1439, 440), cash: num(r.cash, -1e9, 1e10, m.cash), loan: num(r.loan, 0, 1e7, 0), rep: num(r.rep, 0, 100, 45), goal: int(r.goal, 0, GOALS.length, 0),
       pass: int(r.pass, 10, 90, 28), passPm: int(r.passPm, 6, 60, 19), meal: int(r.meal, 8, 40, 16), room: int(r.room, 30, 200, 75), groomers: int(r.groomers, 1, 50, 1), autoPida: r.autoPida === true, autoCannon: r.autoCannon !== false, depth: [0, 1].map(i => num(dep[i], 0, 260, m.snow[i])), snow24: num(r.snow24, 0, 300, 0), risk: int(r.risk, 1, 5, 1),
       history: arr(r.history, 80).filter(obj).map(rec), last: obj(r.last) ? rec(r.last) : null, totals: { visitors: num(t.visitors, 0, 1e9, 0), net: num(t.net, -1e10, 1e10, 0), sat: num(t.sat, 0, 1e12, 0), satW: num(t.satW, 0, 1e10, 0) }, wx: arr(r.wx, 6).filter(obj).map(w => ({ am: wid(w.am), pm: wid(w.pm), t: num(w.t, -40, 30, -3), w: num(w.w, .2, 3, 1) })), seasonEnd: r.seasonEnd === true, broke: r.broke === true,
       lifts: arr(r.lifts, 80).filter(l => obj(l) && Object.hasOwn(LIFTS, l.type) && Array.isArray(l.a) && Array.isArray(l.b)).map(l => ({ ...base(l), type: l.type, name: str(l.name, LIFTS[l.type].name), wear: num(l.wear, 0, 1, 0), rides0: int(l.rides0, 0, 1e7, 0), link: l.link === true, a: l.a.slice(0, 2).map(xy), b: l.b.slice(0, 2).map(xy) })).filter(l => l.a.length === 2 && l.b.length === 2 && Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) > 5 && own({ x: l.a[0], z: l.a[1] }) && own({ x: l.b[0], z: l.b[1] })),
@@ -538,9 +614,9 @@ class Game {
   }
   load(s) {
     for (const k of ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']) if (s[k] !== undefined) this[k] = s[k];
-    if (Array.isArray(s.zones)) this.zones = s.zones.slice(); this.zones.forEach(k => this.T.add(k));
+    if (Array.isArray(s.zones)) this.zones = s.zones.slice(); this.zones.forEach(k => this.T.add(k)); this.edits = Array.isArray(s.edits) ? s.edits.slice() : []; this.edits.forEach(e => this.T.edit(...e));
     s.lifts.forEach(l => this.addLift(l.type, { x: l.a[0], z: l.a[1] }, { x: l.b[0], z: l.b[1] }, { name: l.name, open: l.open, built: l.built, wear: l.wear, rides0: l.rides0, link: l.link, free: true }));
     s.pistes.forEach(p => this.addPiste(p.pts, { ...p, free: true })); s.builds.forEach(b => this.addBuild(b.type, b.x, b.z, { name: b.name, built: b.built, free: true })); while (this.wx.length < 6) this.addWx();
   }
 }
-if (typeof module !== 'undefined') module.exports = { Game, Terrain, MASSIFS, LIFTS, DIFFS, BUILDS, evalPiste, evalFlat, parkY, jumps, ZONES, evalLift, VILLAGE, M };
+if (typeof module !== 'undefined') module.exports = { Game, Terrain, MASSIFS, LIFTS, DIFFS, BUILDS, evalPiste, evalFlat, parkY, jumps, ZONES, EARTH, evalLift, VILLAGE, M };
