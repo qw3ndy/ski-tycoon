@@ -372,7 +372,7 @@ class Game {
     a.lastZ = null; if (o.k === 'p' && a.on === o.o) { a.st = 'piste'; a.o = o.o; a.d = o.d; a.o.n += a.w; return; }
     if (o.k === 'l') { a.st = 'queue'; a.o = o.o; a.wait = 0; o.o.q.push(a); }
     else {
-      const p = o.o; a.st = 'piste'; a.o = p; a.d = o.d; a.jump = 1; p.n += a.w; p.runs += a.w;
+      const p = o.o; a.st = 'piste'; a.o = p; a.d = o.d; a.jump = 1; p.n += a.w; p.runs += a.w; p.total += a.w;
       const over = p.diff - a.s - 1; let v = a.seen.has(p) ? 1.2 : 4.5; if (p.park && a.s) { v += 1.5 * a.s; this.say('freestyle', a.w); } if (p.park && !a.s) { v = -5; this.say('dur', a.w); } if (over >= 1) { v = -7 * over; this.say('dur', a.w); }
       if (p.q < .45) { v -= 4; this.say('neige', a.w); } else if (p.q > .8 && v > 0) { v += 1; this.say('bonneneige', a.w); }
       const c = p.n / Math.max(1, p.m * .11); if (c > 1) { v -= 3 * Math.min(2, c); this.say('foule', a.w); }
@@ -447,6 +447,13 @@ class Game {
   }
   goals() { while (this.goal < GOALS.length && GOALS[this.goal].ok(this)) { const g = GOALS[this.goal++]; this.earn('primes', g.r); this.event(`Objectif atteint : ${g.t}. Prime de ${g.r.toLocaleString('fr-FR')}\u00a0€.`, 'ok'); } }
   nextSeason() { this.season++; this.day = 1; this.time = 440; this.seasonEnd = false; this.depth = this.massif.snow.map(v => v * (.85 + Math.random() * .3)); this.pistes.forEach(p => { p.art = 0; p.q = 1; p.aval = false; }); this.lifts.forEach(l => { l.wear *= .4; l.broken = 0; }); this.wx = []; for (let i = 0; i < 6; i++) this.addWx(); this.sm = null; this.totals = { visitors: 0, net: 0, sat: 0, satW: 0 }; this.newBook(); this.planned = false; this.agents = []; this.graph(); }
+  // altitudes des deux gares, en mètres
+  alts(l) { return [this.T.alt(this.T.h(l.a.x, l.a.z)), this.T.alt(this.T.h(l.b.x, l.b.z))]; }
+  // pistes classées par nombre de descentes : 'jour' (la veille tant que personne n'a skié) ou 'total'
+  ranking(mode) {
+    const P = this.pistes.filter(p => !p.flat), live = P.some(p => p.runs), v = p => mode === 'total' ? p.total : live ? p.runs : p.runs0, sum = P.reduce((a, p) => a + v(p), 0);
+    return { live, sum, list: P.map(p => ({ p, n: v(p), part: sum ? v(p) / sum : 0 })).sort((a, b) => b.n - a.n) };
+  }
   // ---------- conseils ----------
   // chaque conseil : titre, explication, et une action { t: libellé, k: type, v: valeur }
   satTips() {
@@ -509,7 +516,7 @@ class Game {
   }
   addPiste(pts, o = {}) {
     const e = o.flat ? evalFlat(this.T, pts) : evalPiste(this.T, pts, o.park); if (!o.free) { if (e.err) return { err: e.err }; if (e.cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(e.cost); }
-    const p = { id: this.uid++, name: o.flat ? 'Liaison ' + (this.pistes.filter(p => p.flat).length + 1) : PNAMES[this.pistes.filter(p => !p.flat).length % PNAMES.length], open: true, art: 0, q: 1, cannons: false, runs: 0, runs0: 0, built: this.stamp(), ...o, ...e, pts: pts.map(q => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1) })), n: 0 };
+    const p = { id: this.uid++, name: o.flat ? 'Liaison ' + (this.pistes.filter(p => p.flat).length + 1) : PNAMES[this.pistes.filter(p => !p.flat).length % PNAMES.length], open: true, art: 0, q: 1, cannons: false, runs: 0, runs0: 0, total: 0, built: this.stamp(), ...o, ...e, pts: pts.map(q => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1) })), n: 0 };
     const ys = p.s.map(s => s.y).sort((a, b) => a - b); p.e = this.T.e(ys[Math.floor(ys.length * .25)]); p.bb = [0, 0, 0, 0]; delete p.free; this.pistes.push(p); if (!o.free) { this.graph(); this.goals(); } return p;
   }
   checkBuild(type, x, z) {
@@ -594,7 +601,7 @@ class Game {
   save() {
     const r = v => Math.round(v * 100) / 100, pick = (o, k) => Object.fromEntries(k.map(q => [q, o[q]])), C = ['name', 'open', 'built'];
     return { v: 1, massif: this.massif.id, seed: this.seed, name: this.name, zones: this.zones, edits: this.edits, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
-      lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'link', 'flat', 'park']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
+      lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'total', 'link', 'flat', 'park']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
   }
   // contrôle un fichier importé : ne garde que des valeurs connues et bornées
   static clean(r) {
@@ -608,7 +615,7 @@ class Game {
       pass: int(r.pass, 10, 90, 28), passPm: int(r.passPm, 6, 60, 19), meal: int(r.meal, 8, 40, 16), room: int(r.room, 30, 200, 75), groomers: int(r.groomers, 1, 50, 1), autoPida: r.autoPida === true, autoCannon: r.autoCannon !== false, depth: [0, 1].map(i => num(dep[i], 0, 260, m.snow[i])), snow24: num(r.snow24, 0, 300, 0), risk: int(r.risk, 1, 5, 1),
       history: arr(r.history, 80).filter(obj).map(rec), last: obj(r.last) ? rec(r.last) : null, totals: { visitors: num(t.visitors, 0, 1e9, 0), net: num(t.net, -1e10, 1e10, 0), sat: num(t.sat, 0, 1e12, 0), satW: num(t.satW, 0, 1e10, 0) }, wx: arr(r.wx, 6).filter(obj).map(w => ({ am: wid(w.am), pm: wid(w.pm), t: num(w.t, -40, 30, -3), w: num(w.w, .2, 3, 1) })), seasonEnd: r.seasonEnd === true, broke: r.broke === true,
       lifts: arr(r.lifts, 80).filter(l => obj(l) && Object.hasOwn(LIFTS, l.type) && Array.isArray(l.a) && Array.isArray(l.b)).map(l => ({ ...base(l), type: l.type, name: str(l.name, LIFTS[l.type].name), wear: num(l.wear, 0, 1, 0), rides0: int(l.rides0, 0, 1e7, 0), link: l.link === true, a: l.a.slice(0, 2).map(xy), b: l.b.slice(0, 2).map(xy) })).filter(l => l.a.length === 2 && l.b.length === 2 && Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) > 5 && own({ x: l.a[0], z: l.a[1] }) && own({ x: l.b[0], z: l.b[1] })),
-      pistes: arr(r.pistes, 150).filter(obj).map(p => ({ ...base(p), name: str(p.name, 'Piste'), art: num(p.art, 0, 300, 0), q: num(p.q, 0, 1, 1), cannons: p.cannons === true, aval: p.aval === true, runs0: int(p.runs0, 0, 1e7, 0), link: p.link === true, flat: p.flat === true, park: p.park === true && p.flat !== true, pts: arr(p.pts, 80).filter(obj).map(q => ({ x: xy(q.x), z: xy(q.z) })).filter((q, i, a) => !i || dist(q, a[i - 1]) > .5) })).filter(p => p.pts.length > 1 && p.pts.every(own)),
+      pistes: arr(r.pistes, 150).filter(obj).map(p => ({ ...base(p), name: str(p.name, 'Piste'), art: num(p.art, 0, 300, 0), q: num(p.q, 0, 1, 1), cannons: p.cannons === true, aval: p.aval === true, runs0: int(p.runs0, 0, 1e7, 0), total: int(p.total, 0, 1e9, int(p.runs0, 0, 1e7, 0)), link: p.link === true, flat: p.flat === true, park: p.park === true && p.flat !== true, pts: arr(p.pts, 80).filter(obj).map(q => ({ x: xy(q.x), z: xy(q.z) })).filter((q, i, a) => !i || dist(q, a[i - 1]) > .5) })).filter(p => p.pts.length > 1 && p.pts.every(own)),
       builds: arr(r.builds, 100).filter(b => obj(b) && Object.hasOwn(BUILDS, b.type)).map(b => ({ type: b.type, x: xy(b.x), z: xy(b.z), name: str(b.name, 'Bâtiment'), built: num(b.built, 0, 1e9, 0) })).filter(own) };
     return s;
   }

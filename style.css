@@ -70,6 +70,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .item{display:grid;grid-template-columns:1fr auto;gap:0 10px;width:100%;text-align:left;padding:9px 12px;margin-top:6px;height:auto;font-weight:400;font-size:15px;line-height:1.3}
 .item b{font:600 18px var(--head)}.item em{font:600 17px var(--head);text-align:right}.item span{grid-column:1/-1;color:var(--soft)}
 .item[aria-pressed=true]{background:var(--ink);color:#fff}.item[aria-pressed=true] span{color:#cdd8e8}
+.rk .meter{grid-column:1/-1;height:6px;margin:4px 0}
 .seg button[aria-pressed=true]{background:var(--ink);color:#fff}.autos button{flex:1 1 40%}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:10px 0;font-size:15px}
 .kv dt{color:var(--soft)}.kv dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
