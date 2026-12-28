@@ -286,15 +286,16 @@ class Game {
   fair() { const k = this.km(); return 13 + 5.4 * Math.sqrt(k) + this.rep * .13; }
   cars() { return 350 + this.builds.reduce((a, b) => a + (BUILDS[b.type].cars || 0), 0); }
   beds() { return this.builds.reduce((a, b) => a + (BUILDS[b.type].beds || 0), 0); }
-  demand(dayOff = 0) {
-    const km = this.pistes.some(p => !p.why) ? this.km(true) : 0, d = this.day + dayOff, w = this.wx[dayOff] || this.wx[0], fair = this.fair();
-    const kinds = new Set(this.pistes.filter(p => !p.why && !p.flat).map(p => (p.park ? 'park' : p.diff))).size;
+  // mod : hypothèses pour les conseils (km, couleurs, places ou prix en plus)
+  demand(dayOff = 0, mod = {}) {
+    const km = this.pistes.some(p => !p.why) ? this.km(true) + (mod.km || 0) : 0, d = this.day + dayOff, w = this.wx[dayOff] || this.wx[0], fair = this.fair();
+    const kinds = new Set(this.pistes.filter(p => !p.why && !p.flat).map(p => (p.park ? 'park' : p.diff))).size + (mod.kinds || 0);
     const lifts = this.lifts.some(l => !l.why || l.windOff); if (!km || !lifts) return { day: 0, pm: 0, hotel: 0, occ: 0, want: 0, fair };
     const pot = (4300 * (1 - Math.exp(-km / 20)) + 60 * Math.max(0, km - 12)) * (.72 + .09 * kinds) * (.35 + this.rep / 75) * phase(d).f * (weekend(d) ? 1.3 : .95) * (1 + .1 * (this.season - 1));
     const el = (p, f) => Math.min(1.45, Math.pow(f / Math.max(p, 1), 1.75));
-    const want = pot * WX[w.am].dem * el(this.pass, fair), wpm = pot * .22 * WX[w.pm].dem * el(this.passPm, fair * .67);
+    const want = pot * WX[w.am].dem * el(mod.pass || this.pass, fair), wpm = pot * .22 * WX[w.pm].dem * el(this.passPm, fair * .67);
     const fr = 48 + this.rep * .55, occ = clamp(.62 * phase(d).f * Math.pow(fr / Math.max(this.room, 1), 1.6) * (.5 + this.rep / 100), 0, 1), hotel = Math.round(this.beds() * occ);
-    const cars = this.cars() * 2.4, day = Math.min(want, cars), pm = Math.min(wpm, Math.max(cars * .35, cars - day * .8));
+    const cars = (this.cars() + (mod.cars || 0)) * 2.4, day = Math.min(want, cars), pm = Math.min(wpm, Math.max(cars * .35, cars - day * .8));
     return { day: Math.round(day), pm: Math.round(pm), hotel, occ, want: Math.round(want + wpm), lost: Math.round(want - day), fair };
   }
   plan(mid) {
@@ -393,14 +394,14 @@ class Game {
     for (const l of this.lifts) {
       if (l.broken > 0) { l.broken -= dt; if (l.broken <= 0) { l.broken = 0; this.status(); this.event(`${l.name} repart.`, 'ok'); } }
       const on = !l.why && T < LIFTS_END && T > OPEN - 20; l.on = on; l.credit = on ? Math.min(l.credit + LIFTS[l.type].cap / 60 * dt, (this.aw || 1) * 1.5 + 6) : 0;
-      while (l.q.length && l.credit >= l.q[0].w && l.q[0].wait > 1.6) { const a = l.q.shift(); l.credit -= a.w; a.st = 'lift'; a.d = 0; l.rides += a.w; this.today.wait += a.wait * a.w; this.today.waitN += a.w; if (a.wait > 12) { a.sat -= Math.min(12, (a.wait - 12) * .3); this.say('attente', a.w); } else if (a.wait < 5) a.sat = Math.min(100, a.sat + .6); }
+      while (l.q.length && l.credit >= l.q[0].w && l.q[0].wait > 1.6) { const a = l.q.shift(); l.credit -= a.w; a.st = 'lift'; a.d = 0; l.rides += a.w; l.ws = (l.ws || 0) + a.wait * a.w; this.today.wait += a.wait * a.w; this.today.waitN += a.w; if (a.wait > 12) { a.sat -= Math.min(12, (a.wait - 12) * .3); this.say('attente', a.w); } else if (a.wait < 5) a.sat = Math.min(100, a.sat + .6); }
       for (let i = 0; i < l.q.length; i++) { const a = l.q[i], row = Math.floor(i / 4), r = row % 16, s = Math.floor(row / 16); const tx = l.a.x - l.dx * (2.5 + r * .9) + l.dz * ((i % 4 - 1.5) * .8 + s * 4), tz = l.a.z - l.dz * (2.5 + r * .9) - l.dx * ((i % 4 - 1.5) * .8 + s * 4), c = Math.min(1, dt * 1.2); a.x += (tx - a.x) * c; a.z += (tz - a.z) * c; a.hd = l.hd; }
       if (on && l.rides > 100 && Math.random() < dt / 510 * (.012 + l.wear * .22)) { l.broken = 50 + Math.random() * 90; this.status(); this.event(`Panne sur ${l.name}. Envoie une équipe pour accélérer.`, 'bad'); }
     }
     while (this.arr.length && this.arr[this.arr.length - 1].t <= T) this.spawn(this.arr.pop().kind);
     for (const a of this.agents) if (!a.gone) this.move(a, dt); if (this.agents.some(a => a.gone)) this.agents = this.agents.filter(a => !a.gone);
     if (cross(480)) this.plan(); if (cross(CLOSE)) this.close();
-    if (T >= 1440) { this.time -= 1440; this.day++; this.wx.shift(); this.addWx(); this.lifts.forEach(l => l.wear = Math.min(1, l.wear + .022)); this.pistes.forEach(p => { p.runs0 = p.runs; p.runs = 0; }); this.lifts.forEach(l => { l.rides0 = l.rides; l.rides = 0; }); this.builds.forEach(b => { b.served0 = b.served; b.served = 0; }); this.newBook(); this.planned = false; }
+    if (T >= 1440) { this.time -= 1440; this.day++; this.wx.shift(); this.addWx(); this.lifts.forEach(l => l.wear = Math.min(1, l.wear + .022)); this.pistes.forEach(p => { p.runs0 = p.runs; p.runs = 0; }); this.lifts.forEach(l => { l.rides0 = l.rides; l.rides = 0; l.ws0 = l.ws || 0; l.ws = 0; }); this.builds.forEach(b => { b.served0 = b.served; b.served = 0; }); this.newBook(); this.planned = false; }
     if (cross(360)) this.night();
   }
   night() {
@@ -424,6 +425,57 @@ class Game {
   }
   goals() { while (this.goal < GOALS.length && GOALS[this.goal].ok(this)) { const g = GOALS[this.goal++]; this.earn('primes', g.r); this.event(`Objectif atteint : ${g.t}. Prime de ${g.r.toLocaleString('fr-FR')}\u00a0€.`, 'ok'); } }
   nextSeason() { this.season++; this.day = 1; this.time = 440; this.seasonEnd = false; this.depth = this.massif.snow.map(v => v * (.85 + Math.random() * .3)); this.pistes.forEach(p => { p.art = 0; p.q = 1; p.aval = false; }); this.lifts.forEach(l => { l.wear *= .4; l.broken = 0; }); this.wx = []; for (let i = 0; i < 6; i++) this.addWx(); this.sm = null; this.totals = { visitors: 0, net: 0, sat: 0, satW: 0 }; this.newBook(); this.planned = false; this.agents = []; this.graph(); }
+  // ---------- conseils ----------
+  // chaque conseil : titre, explication, et une action { t: libellé, k: type, v: valeur }
+  satTips() {
+    const live = this.today.visitors > 100 && this.time > 700, r = live ? this.today : this.last, out = []; if (!r || !r.visitors) return out; const T = r.talk, n = r.visitors, f = v => Math.round(v).toLocaleString('fr-FR'), P = this.pistes.filter(p => p.conn && !p.flat);
+    const add = (k, w, title, text, act) => { if ((T[k] || 0) > n * .04) out.push({ w: T[k] / n * w, title, text: `${text} Signalé ${f(T[k])} fois ${live ? 'aujourd’hui' : 'le jour ' + r.day}.`, act }); };
+    const fair = Math.round(this.fair()); if (this.pass > fair) add('cher', 1.6, `Baisse le forfait vers ${fair} €`, `À ${this.pass} €, il est trop cher pour ${this.km().toFixed(1).replace('.', ',')} km de pistes. Agrandir le domaine permettra de le remonter.`, { t: `Passer à ${fair} €`, k: 'pass', v: fair });
+    const wait = l => (l.rides ? l.ws / l.rides : l.rides0 ? l.ws0 / l.rides0 : 0) || 0, L = this.lifts.filter(l => l.conn).sort((a, b) => wait(b) - wait(a))[0];
+    if (L) { const u = this.upgrades(L).find(q => LIFTS[q.type].cap > LIFTS[L.type].cap); add('attente', 1.3, `Réduis l’attente à ${L.name}`, `On y attend ${Math.max(1, Math.round(wait(L)))} min en moyenne. ${u ? `Un ${LIFTS[u.type].name.toLowerCase()} y ferait passer ${f(LIFTS[u.type].cap)} pers./h au lieu de ${f(LIFTS[L.type].cap)}.` : 'Construis une deuxième remontée à côté pour partager le flux.'}`, u ? { t: 'Moderniser', k: 'sel', v: L.id } : { t: 'Voir les remontées', k: 'tab', v: 'lift' }); }
+    const H = this.lifts.find(l => l.conn && !this.hubs[l.hb].out.some(o => o.k === 'p' && !o.o.park && o.o.diff < 2)); add('dur', 1.5, H ? `Trace une piste facile depuis ${H.name}` : 'Ajoute des pistes vertes et bleues', H ? 'Son sommet ne propose aucune verte ni bleue : les débutants y sont coincés. Fais de larges virages pour adoucir la pente.' : 'Certains skieurs se retrouvent sur des pistes trop raides. Pars de chaque sommet avec au moins une piste facile.', { t: 'Tracer une piste', k: 'draw' });
+    const bad = P.slice().sort((a, b) => a.q - b.q)[0], need = Math.ceil(this.pistes.reduce((a, p) => a + (p.conn ? p.m : 0), 0) / GROOMER.m), thin = P.find(p => this.pdepth(p) < 25 && !p.cannons);
+    if (bad) add('neige', 1.4, need > this.groomers ? `Achète ${need - this.groomers > 1 ? need - this.groomers + ' dameuses' : 'une dameuse'}` : `Soulage ${bad.name}`, need > this.groomers ? `Tu en as ${this.groomers}, il en faut ${need} pour damer tout le domaine chaque nuit.` : 'Elle s’abîme dans la journée car trop de monde y passe. Trace une autre piste depuis le même sommet.', need > this.groomers ? { t: 'Ouvrir Neige', k: 'tab', v: 'snow' } : { t: 'Tracer une piste', k: 'draw' });
+    if (thin && !thin.flat) out.push({ w: .5, title: `Équipe ${thin.name} de canons`, text: `Il n’y reste que ${this.pdepth(thin)} cm de neige. Elle ferme sous 15 cm.`, act: { t: 'Voir la piste', k: 'sel', v: thin.id } });
+    const busy = P.slice().sort((a, b) => (b.runs || b.runs0) / b.m - (a.runs || a.runs0) / a.m)[0]; if (busy) add('foule', 1.1, 'Répartis les skieurs sur plus de pistes', `${busy.name} est la plus chargée. Une deuxième piste depuis le même sommet, ou une liaison plate vers un autre secteur, la soulagera.`, { t: 'Tracer une piste', k: 'draw' });
+    const R = this.builds.filter(b => b.type === 'resto'), off = R.find(b => b.hub < 0); if (R.length && T.plein > n * .04) add('plein', 1, 'Ouvre un autre restaurant', 'Le tien affiche complet à midi. Pose le nouveau près d’un sommet différent.', { t: 'Placer un restaurant', k: 'build', v: 'resto' }); else add('faim', 1, off ? 'Déplace le restaurant isolé' : R.length ? 'Ouvre un restaurant sur un autre secteur' : 'Ouvre un restaurant d’altitude', off ? 'Aucune gare ni piste ne passe à côté, personne n’y va.' : 'Des skieurs repartent sans avoir mangé. Place-le près du sommet le plus fréquenté.', { t: 'Placer un restaurant', k: 'build', v: 'resto' });
+    add('repas', 1, 'Baisse le prix du repas', `À ${this.meal} €, il est jugé trop cher. Autour de 19 €, la pause redevient un bon moment.`, { t: 'Passer à 19 €', k: 'meal', v: 19 });
+    add('parking', .9, 'Agrandis le parking', 'Des visiteurs font demi-tour faute de place.', { t: 'Placer un parking', k: 'build', v: 'parking' });
+    const worn = this.lifts.slice().sort((a, b) => b.wear - a.wear)[0]; if (worn && (worn.wear > .35 || T.panne)) out.push({ w: T.panne ? 1.2 * T.panne / n + .3 : .35, title: `Fais réviser ${worn.name}`, text: `Usure : ${Math.round(worn.wear * 100)} %. Plus elle monte, plus les pannes sont fréquentes, et une panne bloque les skieurs en pleine montée.`, act: { t: 'Voir la remontée', k: 'sel', v: worn.id } });
+    if (!this.builds.some(b => b.type === 'ecole')) out.push({ w: .3, title: 'Construis une école de ski', text: 'Les débutants qui prennent un cours sont nettement plus contents, et elle rapporte de l’argent.', act: { t: 'Placer l’école', k: 'build', v: 'ecole' } });
+    if (P.length < 5) out.push({ w: .28, title: 'Varie les pistes', text: `Un skieur qui descend cinq pistes différentes repart plus satisfait. Tu en as ${P.length}.`, act: { t: 'Tracer une piste', k: 'draw' } }); else if (!P.some(p => p.park)) out.push({ w: .2, title: 'Ouvre une piste freestyle', text: 'Les bons skieurs adorent les bosses et les sauts.', act: { t: 'Tracer', k: 'park' } });
+    return out.sort((a, b) => b.w - a.w);
+  }
+  // avancement et conseils pour l'objectif en cours
+  goalTips() {
+    const g = GOALS[this.goal]; if (!g) return null; const f = v => Math.round(v).toLocaleString('fr-FR'), km = this.km(), l = this.last, out = [], add = (title, text, act) => out.push({ title, text, act }), t = g.t, P = this.pistes.filter(p => p.conn && !p.flat); let prog = null;
+    const km1 = v => v.toFixed(1).replace('.', ','), draw = { t: 'Tracer une piste', k: 'draw' }, stuck = [...this.lifts, ...this.pistes].find(o => !o.conn);
+    if (this.goal > 1 && stuck) add(`Relie ${stuck.name}`, stuck.P ? (stuck.up ? 'Il lui manque une piste de retour depuis son sommet.' : 'Sa gare du bas n’est pas accessible depuis le village.') : 'Personne ne peut l’utiliser : son départ ou son arrivée n’est relié à rien.', { t: 'Voir', k: 'sel', v: stuck.id });
+    const crowd = N => {
+      prog = [l ? l.visitors : 0, N, 'skieurs lors de la dernière journée']; const base = this.demand(1), sum = d => d.day + d.pm + d.hotel, now = sum(base), fair = Math.round(this.fair()), gain = m => sum(this.demand(1, m)) - now, C = [];
+      if (!now) { const c = this.lifts.some(q => q.conn) && P.length; add(c ? 'Rouvre tes pistes et remontées' : 'Relie une remontée et une piste au village', c ? 'Tout est fermé en ce moment. Vérifie la neige, le vent et le risque d’avalanche.' : 'Sans domaine ouvert, personne ne vient.', { t: c ? 'Ouvrir Neige' : 'Voir les pistes', k: 'tab', v: c ? 'snow' : 'piste' }); return; }
+      if (this.pass > fair) C.push([gain({ pass: fair }), `Baisse le forfait vers ${fair} €`, 'C’est le prix que les skieurs jugent juste pour ton domaine.', { t: `Passer à ${fair} €`, k: 'pass', v: fair }]);
+      else { const v = Math.max(10, Math.round(this.pass * .85)); C.push([gain({ pass: v }) * .6, `Baisse le forfait à ${v} € le temps d’atteindre l’objectif`, 'Tu gagneras moins par personne, mais tu attireras plus de monde.', { t: `Passer à ${v} €`, k: 'pass', v }]); }
+      C.push([gain({ km: 2 }), 'Ajoute 2 km de pistes', `Tu en as ${km1(km)} km. Plus le domaine est grand, plus on vient de loin.`, draw]); const miss = [0, 1, 2, 3].filter(d => !P.some(p => !p.park && p.diff === d)); if (miss.length) C.push([gain({ kinds: 1 }), `Trace une piste ${DIFFS[miss[0]].name}`, 'Chaque nouvelle couleur attire un public différent.', draw]);
+      if (km > 10 && this.offers().length) C.push([gain({ km: 5 }) * .5, 'Achète une parcelle voisine', 'De la place pour un nouveau secteur, donc bien plus de pistes.', { t: 'Voir les parcelles', k: 'tab', v: 'house' }]);
+      const lots = gain({ cars: 400 }); if (lots > 20) C.push([lots, 'Construis un parking', 'Les places limitent déjà la fréquentation.', { t: 'Placer un parking', k: 'build', v: 'parking' }]);
+      C.filter(c => c[0] > 5).sort((a, b) => b[0] - a[0]).slice(0, 3).forEach(c => add(c[1], `${c[2]} Environ +${f(c[0])} skieurs demain.`, c[3]));
+      const ph = PHASES.find(p => p.f > phase(this.day).f && p.to > this.day), i = ph ? PHASES.indexOf(ph) : -1; if (now < N && ph) add(`Prépare-toi pour : ${ph.name.charAt(0).toLowerCase() + ph.name.slice(1)}`, `L’affluence monte à partir du jour ${PHASES[i - 1].to + 1}. Agrandis-toi avant. Prévision pour demain : ${f(now)} skieurs.`, null);
+    };
+    if (t.includes('première remontée')) add('Pose un télésiège depuis le village', 'Mets une gare dans le cercle vert, l’autre 800 à 1 200 m plus haut. Garde environ 100 000 € pour la piste.', { t: 'Placer un télésiège', k: 'lift', v: 'siege' });
+    else if (t.includes('revient au village')) { const q = this.lifts.find(x => x.up) || this.lifts[0]; if (q && !q.up) add('Relie d’abord la gare du bas', 'Elle est hors du village. Si elle est à moins de 500 m, un bouton « Relier au village » apparaît.', { t: 'Voir la remontée', k: 'sel', v: q.id }); add(q ? 'Descends du sommet jusqu’au village' : 'Construis d’abord une remontée', q ? 'Pars de la gare du haut, pose des points de gauche à droite en descendant, et termine sur la gare du bas ou dans le cercle vert.' : 'Une piste a besoin d’une remontée pour être utilisée.', q ? draw : { t: 'Placer un télésiège', k: 'lift', v: 'siege' }); if (q) add('Vise une piste bleue', 'Reste sur les zones vertes et bleues du terrain. Une première piste facile convient à presque tout le monde.', null); }
+    else if (/skieurs en une journée/.test(t)) crowd(t.includes('300') ? 300 : t.includes('1 200') ? 1200 : 3000);
+    else if (t.includes('restaurant')) add('Place-le près d’un sommet', this.cash < BUILDS.resto.cost ? `Il coûte ${f(BUILDS.resto.cost)} €. Il te manque ${f(BUILDS.resto.cost - this.cash)} € : laisse passer quelques journées.` : 'Un restaurant à côté d’une gare du haut voit passer le plus de skieurs entre 11 h 30 et 14 h.', { t: 'Placer un restaurant', k: 'build', v: 'resto' });
+    else if (t.includes('satisfaction')) { prog = [l ? l.sat : 0, 65, '% lors de la dernière journée']; this.satTips().slice(0, 3).forEach(x => out.push(x)); if (!out.length) add('Fais tourner la station une journée', 'Les avis des clients montreront ce qu’il faut améliorer.', null); }
+    else if (/km de pistes/.test(t)) {
+      const N = t.includes('20') ? 20 : 8; prog = [km, N, 'km de pistes reliées']; const c = this.lifts.filter(q => q.conn).map(q => [this.hubs[q.hb].out.filter(o => o.k === 'p').length, q]).sort((a, b) => a[0] - b[0])[0]; const one = Math.round((N - km) * 1000);
+      if (c && c[0] < 4) add(`Trace d’autres pistes depuis ${c[1].name}`, `Son sommet ne dessert que ${c[0]} piste${c[0] > 1 ? 's' : ''}. Il manque ${km1(one / 1000)} km, soit environ ${f(Math.round(one * PISTE_M / 1000) * 1000)} €.`, draw); add('Fais de larges virages', 'Une piste sinueuse est plus longue et plus facile. Les liaisons plates ne comptent pas.', null); add('Ouvre un nouveau secteur', 'Une remontée qui part d’un sommet existant double vite tes possibilités.', { t: 'Voir les remontées', k: 'tab', v: 'lift' }); if (this.offers().length && km > 5) add('Agrandis ton terrain', 'Une parcelle voisine offre autant de place que le terrain de départ.', { t: 'Voir les parcelles', k: 'tab', v: 'house' });
+    } else if (t.includes('quatre couleurs')) {
+      const miss = [0, 1, 2, 3].filter(d => !P.some(p => p.diff === d)); prog = [4 - miss.length, 4, 'couleurs']; const how = ['Pente maximale de 22 %. Traverse la montagne en biais, ou pars d’une remontée courte près du village.', 'Entre 22 et 34 % : de larges virages suffisent en général.', 'Entre 34 et 50 % : descends assez droit dans les zones rouges du terrain.', 'Plus de 50 % : pars d’un sommet raide et descends tout droit dans les zones sombres.']; miss.forEach(d => add(`Trace une piste ${DIFFS[d].name}`, how[d], draw));
+    } else if (t.includes('réputation')) { prog = [this.rep, 80, 'de réputation']; const s = l ? l.sat : 0; add(s > 80 ? 'Continue comme ça' : 'Dépasse 80 % de satisfaction', s > 80 ? 'Chaque bonne journée rapproche ta réputation de ta satisfaction.' : `La réputation suit la satisfaction, un peu chaque jour. Dernière journée : ${f(s)} %.`, null); this.satTips().slice(0, 3).forEach(x => out.push(x)); }
+    else if (t.includes('freestyle')) add('Trace ou transforme une piste', 'Il faut au moins 550 m et une pente régulière. Tu peux aussi ouvrir une piste existante et toucher « Ajouter bosses et sauts ».', { t: 'Tracer', k: 'park' });
+    return { goal: t, prize: g.r, prog, tips: out.slice(0, 4) };
+  }
   event(text, kind) { this.log.push({ text, kind, day: this.day }); if (this.log.length > 30) this.log.shift(); this.onEvent && this.onEvent(text, kind); }
   // ---------- construction ----------
   stamp() { return this.season * 1e5 + this.day * 1440 + this.time; }
