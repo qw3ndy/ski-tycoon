@@ -81,7 +81,7 @@ class World {
   placeTrees(G) {
     const o = new T3.Object3D(), col = C('#fff'), cell = new Set(), key = (x, z) => Math.round(x / 2) * 1000 + Math.round(z / 2);
     if (G) { const mark = (x, z, r) => { for (let a = -r; a <= r; a += 1.5) for (let b = -r; b <= r; b += 1.5) if (a * a + b * b <= r * r) cell.add(key(x + a, z + b)); };
-      G.pistes.forEach(p => p.s.forEach(s => mark(s.x, s.z, 5))); G.lifts.forEach(l => { for (let d = 0; d < l.len; d += 2) { const q = along(l.P, d); mark(q.x, q.z, 3); } mark(l.a.x, l.a.z, 6); mark(l.b.x, l.b.z, 6); }); G.builds.forEach(b => mark(b.x, b.z, 7)); [...G.lifts, ...G.pistes].forEach(o => { if (o.link) { const e = G.foot(o); for (let k = 0; k <= 30; k++) mark(lerp(e.x, VILLAGE.x, k / 30), lerp(e.z, VILLAGE.z, k / 30), 2); } }); }
+      G.pistes.forEach(p => p.s.forEach(s => mark(s.x, s.z, p.flat ? 6.5 : 5))); G.lifts.forEach(l => { for (let d = 0; d < l.len; d += 2) { const q = along(l.P, d); mark(q.x, q.z, 3); } mark(l.a.x, l.a.z, 6); mark(l.b.x, l.b.z, 6); }); G.builds.forEach(b => mark(b.x, b.z, 7)); [...G.lifts, ...G.pistes].forEach(o => { if (o.link) { const e = G.foot(o); for (let k = 0; k <= 30; k++) mark(lerp(e.x, VILLAGE.x, k / 30), lerp(e.z, VILLAGE.z, k / 30), 2); } }); }
     this.trees.forEach((t, i) => { const h = cell.has(key(t.x, t.z)); o.position.set(t.x, t.y - .1, t.z); o.rotation.y = t.r; o.scale.setScalar(h ? 0 : t.s); o.updateMatrix(); this.tm.setMatrixAt(i, o.matrix); col.setScalar(.82 + t.v * .3); this.tm.setColorAt(i, col); }); this.tm.instanceMatrix.needsUpdate = true; this.tm.instanceColor.needsUpdate = true;
   }
   chalet(w, h, d, body = '#a8693f') {
@@ -100,7 +100,7 @@ class World {
     this.G = G; this.clear(this.net); this.movers = []; this.cannonPts = []; this.placeTrees(G); this.paintPistes(G); const T = this.T;
     for (const l of G.lifts) this.buildLift(l); for (const b of G.builds) this.buildBuild(b);
     const poles = [], can = []; for (const p of G.pistes) {
-      for (let d = 4, k = 0; d < p.len; d += 11, k++) { const q = along(p.s, d), a = p.s[q.i], b = p.s[q.i + 1], L = dist(a, b) || 1, s = k % 2 ? 1 : -1, x = q.x - (b.z - a.z) / L * 3.7 * s, z = q.z + (b.x - a.x) / L * 3.7 * s; poles.push([x, z, DIFFS[p.diff].color]); if (p.cannons && k % 2) can.push([x, z, Math.atan2(q.x - x, q.z - z)]); } }
+      for (let d = 4, k = 0; d < p.len; d += 11, k++) { const q = along(p.s, d), a = p.s[q.i], b = p.s[q.i + 1], L = dist(a, b) || 1, s = k % 2 ? 1 : -1, w = p.flat ? 5 : 3.7, x = q.x - (b.z - a.z) / L * w * s, z = q.z + (b.x - a.x) / L * w * s; poles.push([x, z, pcol(p)]); if (p.cannons && k % 2) can.push([x, z, Math.atan2(q.x - x, q.z - z)]); } }
     const o = new T3.Object3D(); if (poles.length) { const im = new T3.InstancedMesh(merged([[cyl(.07, .07, 1.7, 5), '#fff', 0, .85, 0], [cyl(.42, .42, .1, 14).rotateX(1.57), '#fff', 0, 1.7, 0]]), this.mat, poles.length); poles.forEach(([x, z, c], i) => { o.position.set(x, T.h(x, z), z); o.rotation.y = 0; o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, C(c)); }); im.frustumCulled = false; this.net.add(im); }
     if (can.length) { const im = new T3.InstancedMesh(merged([[cyl(.12, .16, 1.6, 6), '#5a6270', 0, .8, 0], [cyl(.5, .38, 1.1, 10).rotateX(1.2), '#f3c21c', 0, 1.9, .2]]), this.mat, can.length); can.forEach(([x, z, r], i) => { o.position.set(x, T.h(x, z), z); o.rotation.y = r; o.updateMatrix(); im.setMatrixAt(i, o.matrix); this.cannonPts.push([x, T.h(x, z) + 2, z, r]); }); im.frustumCulled = false; this.net.add(im); }
     this.makeTags(G);
@@ -110,10 +110,10 @@ class World {
     for (const l of G.lifts) { x.strokeStyle = 'rgba(236,243,252,.55)'; x.lineWidth = 3.6 * S; x.beginPath(); x.moveTo(u(l.a.x), u(l.a.z)); x.lineTo(u(l.b.x), u(l.b.z)); x.stroke(); }
     for (const o of [...G.lifts, ...G.pistes]) if (o.link) { const e = G.foot(o); for (const [c, w] of [['#a8875f', 2.8], ['#e6d6ba', 2.1]]) { x.strokeStyle = c; x.lineWidth = w * S; x.beginPath(); x.moveTo(u(e.x), u(e.z)); x.lineTo(u(VILLAGE.x), u(VILLAGE.z)); x.stroke(); } }
     const path = (p, off = 0) => { x.beginPath(); p.s.forEach((s, i) => { const a = p.s[Math.max(0, i - 1)], b = p.s[Math.min(p.s.length - 1, i + 1)], L = dist(a, b) || 1, X = u(s.x - (b.z - a.z) / L * off), Z = u(s.z + (b.x - a.x) / L * off); i ? x.lineTo(X, Z) : x.moveTo(X, Z); }); x.stroke(); };
-    for (const p of G.pistes) { x.globalAlpha = p.why ? .45 : .85; x.strokeStyle = DIFFS[p.diff].color; x.lineWidth = 7.9 * S; path(p); }
+    for (const p of G.pistes) { x.globalAlpha = p.why ? .45 : .85; x.strokeStyle = pcol(p); x.lineWidth = (p.flat ? 10.6 : 7.9) * S; path(p); }
     x.globalAlpha = 1; for (const p of G.pistes) {
-      const d = G.pdepth(p), bad = d < 15; x.strokeStyle = bad ? '#cdbf9b' : p.why ? '#d5dde8' : '#f6faff'; x.lineWidth = 6.9 * S; path(p);
-      if (p.q > .4 && !bad) { x.strokeStyle = `rgba(150,178,214,${.55 * (p.q - .3)})`; x.lineWidth = .28 * S; for (let k = -2.7; k <= 2.8; k += .68) path(p, k); }
+      const d = G.pdepth(p), bad = d < 15; x.strokeStyle = bad ? '#cdbf9b' : p.why ? '#d5dde8' : '#f6faff'; x.lineWidth = (p.flat ? 9.6 : 6.9) * S; path(p);
+      if (p.q > .4 && !bad) { x.strokeStyle = `rgba(150,178,214,${.55 * (p.q - .3)})`; x.lineWidth = .28 * S; const hw = p.flat ? 4.1 : 2.7; for (let k = -hw; k <= hw + .1; k += .68) path(p, k); }
       if (p.q < .6 || bad) { x.fillStyle = bad ? 'rgba(120,100,60,.5)' : 'rgba(150,172,200,.5)'; for (let i = 0; i < p.s.length; i++) for (let k = 0; k < 3; k++) { const s = p.s[i], r = Math.sin(i * 12.9 + k * 78.2) * 43758.5, f = r - Math.floor(r); if (f > (bad ? .2 : p.q + .1)) { x.beginPath(); x.ellipse(u(s.x + (f * 7 % 1 - .5) * 5), u(s.z + (f * 13 % 1 - .5) * 5), (.3 + f * .5) * S, .3 * S, f * 3, 0, 7); x.fill(); } } }
     } this.map.needsUpdate = true;
   }
@@ -140,7 +140,7 @@ class World {
   makeTags(G) {
     this.clear(this.tags); const W = o => o.why ? ` · ${o.why.toLowerCase()}` : '';
     for (const l of G.lifts) this.tag(l.name + W(l), l.why ? '#6b7280' : '#16243a', l.b.x, l.b.y + 6.5, l.b.z, l);
-    for (const p of G.pistes) { const s = p.s[Math.floor(p.s.length * .42)]; this.tag(p.name + W(p), p.why ? '#6b7280' : DIFFS[p.diff].color, s.x, s.y + 2.5, s.z, p); }
+    for (const p of G.pistes) { const s = p.s[Math.floor(p.s.length * .42)]; this.tag(p.name + W(p), p.why ? '#6b7280' : pcol(p), s.x, s.y + 2.5, s.z, p); }
     for (const b of G.builds) if (b.type === 'resto' && b.hub < 0) this.tag('Restaurant isolé', '#6b7280', b.x, b.y + 7, b.z, b);
   }
   // ---------- aperçu de construction ----------
@@ -150,7 +150,7 @@ class World {
   }
   dot(p, c, r = 1.1) { const m = new T3.Mesh(new T3.SphereGeometry(r, 14, 10), new T3.MeshBasicMaterial({ color: c, depthTest: false, transparent: true })); m.renderOrder = 8; m.position.set(p.x, this.T.h(p.x, p.z) + .6, p.z); this.ghost.add(m); }
   ring(p, r, c) { const s = []; for (let i = 0; i <= 40; i++) s.push({ x: p.x + Math.cos(i / 20 * Math.PI) * r, z: p.z + Math.sin(i / 20 * Math.PI) * r }); this.ghost.add(this.strip(s, .35, () => c, .95)); }
-  ghostPiste(pts, e, snap) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e && e.s.length > 1) this.ghost.add(this.strip(e.s, 3.4, p => p.up ? '#ffb300' : DIFFS[DIFFS.findIndex(d => p.g <= d.max)].color)); pts.forEach(p => this.dot(p, '#fff')); if (snap) this.ring(snap, 4, '#ffcf33'); }
+  ghostPiste(pts, e, snap, flat) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e && e.s.length > 1) this.ghost.add(this.strip(e.s, flat ? 5 : 3.4, p => p.up ? '#ffb300' : flat ? FLAT.color : DIFFS[DIFFS.findIndex(d => p.g <= d.max)].color)); pts.forEach(p => this.dot(p, '#fff')); if (snap) this.ring(snap, 4, '#ffcf33'); }
   ghostLift(e, a, snap) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e) { const c = e.err ? '#e0342b' : '#16243a', K = []; e.P.forEach((p, i) => { K.push([cyl(.25, .35, p.y - p.gy, 7), c, p.x, (p.y + p.gy) / 2, p.z]); if (i) { const q = e.P[i - 1], L = p.d - q.d, b = box(.4, .3, L); b.rotateX(-Math.asin((p.y - q.y) / L)); K.push([b, c, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, Math.atan2(p.x - q.x, p.z - q.z)]); } }); this.ghost.add(new T3.Mesh(merged(K), this.mat)); this.dot(e.a, c, 1.5); this.dot(e.b, c, 1.5); this.tag('Bas', c, e.a.x, e.a.y + 4, e.a.z, null, this.ghost); this.tag('Haut', c, e.b.x, e.b.y + 4, e.b.z, null, this.ghost); } else if (a) this.dot(a, '#16243a', 1.5); if (snap) this.ring(snap, 4, '#ffcf33'); }
   ghostBuild(p, ok) { this.clear(this.ghost); if (p) { this.ring(p, 5, ok ? '#1c9a55' : '#e0342b'); this.dot(p, ok ? '#1c9a55' : '#e0342b', 1.4); } }
   select(o) { this.clear(this.ghost); if (!o) return; if (o.s) this.ghost.add(this.strip(o.s, 4.6, () => '#ffcf33', .45)); else if (o.P) { this.ring(o.a, 6, '#ffcf33'); this.ring(o.b, 6, '#ffcf33'); } else this.ring(o, 7, '#ffcf33'); }

@@ -22,6 +22,7 @@ const LIFTS = {
 const DIFFS = [
   { name: 'verte', color: '#1c9a55', max: .22 }, { name: 'bleue', color: '#1f6fd6', max: .34 },
   { name: 'rouge', color: '#e0342b', max: .5 }, { name: 'noire', color: '#1c1c24', max: 9 }];
+const FLAT = { color: '#7b3fc4', name: 'liaison plate', perM: 25, max: .24 }, pcol = p => p.flat ? FLAT.color : DIFFS[p.diff].color, pname = p => p.flat ? 'Liaison plate' : 'Piste ' + DIFFS[p.diff].name;
 const PISTE_M = 32, CANNON_M = 45, WALK_M = 40, WALK_MAX = 500;
 const BUILDS = {
   resto: { name: 'Restaurant d’altitude', cost: 90000, day: 700, seats: 140, text: 'Nourrit les skieurs entre 11 h 30 et 14 h. À poser près d’une gare ou d’une piste.' },
@@ -49,20 +50,20 @@ const PNAMES = ['Les Marmottes', 'Le Chamois', 'La Gentiane', 'Le Renard', 'Les 
 const LNAMES = ['du Belvédère', 'des Crêtes', 'de la Combe', 'du Plateau', 'du Col', 'des Sapins', 'du Signal', 'du Lac', 'de l’Alpe', 'du Glacier', 'du Refuge', 'des Rochers'];
 const GOALS = [
   { t: 'Construire une première remontée', ok: g => g.lifts.length > 0, r: 10000 },
-  { t: 'Tracer une piste qui revient au village', ok: g => g.pistes.some(p => p.conn), r: 20000 },
+  { t: 'Tracer une piste qui revient au village', ok: g => g.pistes.some(p => p.conn && !p.flat), r: 20000 },
   { t: 'Accueillir 300 skieurs en une journée', ok: g => g.last && g.last.visitors >= 300, r: 30000 },
   { t: 'Ouvrir un restaurant d’altitude', ok: g => g.builds.some(b => b.type === 'resto'), r: 15000 },
   { t: 'Finir une journée à 65 % de satisfaction', ok: g => g.last && g.last.visitors > 100 && g.last.sat >= 65, r: 30000 },
   { t: 'Atteindre 8 km de pistes reliées', ok: g => g.km() >= 8, r: 50000 },
   { t: 'Accueillir 1 200 skieurs en une journée', ok: g => g.last && g.last.visitors >= 1200, r: 80000 },
-  { t: 'Proposer les quatre couleurs de pistes', ok: g => [0, 1, 2, 3].every(d => g.pistes.some(p => p.conn && p.diff === d)), r: 60000 },
+  { t: 'Proposer les quatre couleurs de pistes', ok: g => [0, 1, 2, 3].every(d => g.pistes.some(p => p.conn && !p.flat && p.diff === d)), r: 60000 },
   { t: 'Atteindre 20 km de pistes reliées', ok: g => g.km() >= 20, r: 120000 },
   { t: 'Accueillir 3 000 skieurs en une journée', ok: g => g.last && g.last.visitors >= 3000, r: 200000 },
   { t: 'Porter la réputation à 80', ok: g => g.rep >= 80, r: 250000 }];
 const TALK = {
   attente: 'Trop d’attente aux remontées', cher: 'Le forfait est trop cher', dur: 'Pas de piste à mon niveau', neige: 'Neige abîmée ou trop mince',
   faim: 'Rien pour manger sur les pistes', plein: 'Restaurant complet', foule: 'Trop de monde sur les pistes', ferme: 'Remontées fermées', meteo: 'Mauvais temps', repas: 'Repas trop cher',
-  parking: 'Parking complet, demi-tour', bonneneige: 'Pistes impeccables', varie: 'Des pistes variées', soleil: 'Superbe journée de soleil', miam: 'Bonne pause au restaurant', donne: 'Forfait à bon prix', cours: 'Moniteurs au top' };
+  parking: 'Parking complet, demi-tour', panne: 'Bloqué sur une remontée en panne', bonneneige: 'Pistes impeccables', varie: 'Des pistes variées', soleil: 'Superbe journée de soleil', miam: 'Bonne pause au restaurant', donne: 'Forfait à bon prix', cours: 'Moniteurs au top' };
 const GOOD = ['bonneneige', 'varie', 'soleil', 'miam', 'donne', 'cours'];
 
 function makeNoise(seed) {
@@ -138,6 +139,15 @@ function evalPiste(T, pts) {
   let err = ''; if (len < 22) err = 'Piste trop courte'; else if (rise > 2.8) err = 'La piste remonte (partie barrée)'; else if (steep > .85) err = 'Trop raide pour une piste';
   return { s, len, m: Math.round(len * M), steep, diff, drop: Math.round((s[0].y - s[s.length - 1].y) * M), err, cost: Math.round(len * M * PISTE_M / 100) * 100 };
 }
+// liaison plate : se parcourt dans les deux sens, terrain presque horizontal
+function evalFlat(T, pts) {
+  const s = spline(pts); s.forEach(p => p.y = T.h(p.x, p.z)); let len = 0; s[0].d = 0; for (let i = 1; i < s.length; i++) { len += dist(s[i], s[i - 1]); s[i].d = len; }
+  const y = s.map((p, i) => { let a = 0, c = 0; for (let k = -5; k <= 5; k++) if (s[i + k]) { a += s[i + k].y; c++; } return a / c; }), gr = [];
+  s.forEach((p, i) => { const a = Math.max(0, i - 3), b = Math.min(s.length - 1, i + 3); p.g = Math.abs(y[b] - y[a]) / Math.max(1, s[b].d - s[a].d); p.up = p.g > FLAT.max; gr.push(p.g); });
+  gr.sort((a, b) => a - b); const steep = gr[Math.floor((gr.length - 1) * .88)], dy = Math.abs(s[0].y - s[s.length - 1].y);
+  const err = len < 6 ? 'Liaison trop courte' : dy > Math.max(4, len * .13) ? `Trop de dénivelé entre les deux bouts (${Math.round(dy * M)} m)` : steep > FLAT.max ? 'Terrain trop pentu (partie jaune)' : '';
+  return { s, len, m: Math.round(len * M), steep, diff: 0, drop: Math.round(dy * M), err, cost: Math.round(len * M * FLAT.perM / 100) * 100 };
+}
 function evalLift(T, type, a, b) {
   const L = LIFTS[type]; let A = { x: a.x, z: a.z, y: T.h(a.x, a.z) }, B = { x: b.x, z: b.z, y: T.h(b.x, b.z) }; if (A.y > B.y) [A, B] = [B, A];
   const flat = dist(A, B), len3 = Math.hypot(flat, B.y - A.y), m = Math.round(len3 * M);
@@ -191,13 +201,23 @@ class Game {
     const find = (p, add) => { let i = H.findIndex(h => h.pos.some(q => dist(p, q) < (q.r || 9))); if (i < 0) { H.push({ pos: [p] }); i = H.length - 1; } else if (add && !H[i].village) H[i].pos.push(p); return i; };
     for (const l of this.lifts) { l.ha = find(l.a, true); l.hb = find(l.b, true); }
     for (const p of this.pistes) { p.h0 = find(p.s[0], false); p.h1 = find(p.s[p.s.length - 1], false); }
+    // croisements de pistes : chacun devient un carrefour
+    const P = this.pistes; P.forEach(p => { p.bb = p.s.reduce((b, q) => [Math.min(b[0], q.x), Math.max(b[1], q.x), Math.min(b[2], q.z), Math.max(b[3], q.z)], [1e9, -1e9, 1e9, -1e9]); });
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+      const A = P[i].s, B = P[j].s, a = P[i].bb, b = P[j].bb; if (a[0] > b[1] || b[0] > a[1] || a[2] > b[3] || b[2] > a[3]) continue;
+      for (let m = 1; m < A.length; m++) for (let n = 1; n < B.length; n++) {
+        const p = A[m - 1], r = { x: A[m].x - p.x, z: A[m].z - p.z }, q = B[n - 1]; if (Math.abs(q.x - p.x) + Math.abs(q.z - p.z) > 8) continue; const s = { x: B[n].x - q.x, z: B[n].z - q.z }, c = r.x * s.z - r.z * s.x; if (Math.abs(c) < 1e-6) continue;
+        const t = ((q.x - p.x) * s.z - (q.z - p.z) * s.x) / c, u = ((q.x - p.x) * r.z - (q.z - p.z) * r.x) / c; if (t < 0 || t > 1 || u < 0 || u > 1) continue; const at = { x: p.x + r.x * t, z: p.z + r.z * t };
+        if (!H.some(h => h.pos.some(w => dist(at, w) < 4))) { const k = find(at, true); if (H[k].village) H[k].pos.push({ ...at, r: 9 }); }
+      }
+    }
     for (const p of this.pistes) {
       p.hubs = []; H.forEach((h, i) => {
         if (i === p.h0) p.hubs.push({ h: i, d: 0 }); else if (i === p.h1) p.hubs.push({ h: i, d: p.len }); else {
-          let b = 1, at = -1; for (const s of p.s) for (const q of h.pos) { const d = dist(s, q) / (q.r > 9 ? 12 : 6); if (d < b) { b = d; at = s.d; } } if (at >= 0) p.hubs.push({ h: i, d: at });
+          let b = 1, at = -1; for (const s of p.s) for (const q of h.pos) { const d = dist(s, q) / (q.r > 9 ? 12 : 7.5); if (d < b) { b = d; at = s.d; } } if (at >= 0) p.hubs.push({ h: i, d: at });
         } }); if (p.h0 === p.h1) p.hubs.push({ h: p.h1, d: p.len }); p.hubs.sort((a, b) => a.d - b.d);
     }
-    const E = []; for (const l of this.lifts) E.push([l.ha, l.hb]); for (const p of this.pistes) for (let i = 0; i < p.hubs.length; i++) for (let j = i + 1; j < p.hubs.length; j++) E.push([p.hubs[i].h, p.hubs[j].h]);
+    const E = []; for (const l of this.lifts) E.push([l.ha, l.hb]); for (const p of this.pistes) for (let i = 0; i < p.hubs.length; i++) for (let j = i + 1; j < p.hubs.length; j++) { E.push([p.hubs[i].h, p.hubs[j].h]); if (p.flat) E.push([p.hubs[j].h, p.hubs[i].h]); }
     const flood = f => { const S = new Set([0]); let c = 1; while (c) { c = 0; for (const e of E) { const [a, b] = f ? e : [e[1], e[0]]; if (S.has(a) && !S.has(b)) { S.add(b); c = 1; } } } return S; };
     const F = flood(true), R = flood(false);
     for (const l of this.lifts) { l.up = F.has(l.ha); l.conn = l.up && R.has(l.hb); }
@@ -205,14 +225,15 @@ class Game {
     for (const b of this.builds) { b.hub = -1; let d = 16; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(b, q); if (e < d) { d = e; b.hub = i; } })); }
     H.forEach(h => { h.out = []; h.resto = []; });
     this.builds.forEach(b => { if (b.type === 'resto' && b.hub >= 0) H[b.hub].resto.push(b); });
-    this.lifts.forEach(l => H[l.ha].out.push({ k: 'l', o: l })); this.pistes.forEach(p => p.hubs.forEach(q => { if (q.d < p.len - 3) H[q.h].out.push({ k: 'p', o: p, d: q.d }); }));
+    this.lifts.forEach(l => H[l.ha].out.push({ k: 'l', o: l })); this.pistes.forEach(p => p.hubs.forEach(q => { if (p.flat) p.hubs.forEach(r => r.h !== q.h && H[q.h].out.push({ k: 'z', o: p, d: q.d, to: r.h, d2: r.d })); else if (q.d < p.len - .5) H[q.h].out.push({ k: 'p', o: p, d: q.d }); }));
     this.agents = (this.agents || []).filter(a => !a.hubDirty); for (const a of this.agents) if (a.st === 'hub' || a.st === 'resto') { let b = 1e9; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(a, q); if (e < b) { b = e; a.hub = i; } })); }
+    const near = p => { let b = 1e9, k = 0; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(p, q); if (e < b) { b = e; k = i; } })); return k; }; for (const a of this.agents) if (a.st === 'zone') a.to = near(along(a.o.s, a.d2));
     this.status(); this.version++;
   }
   // bout bas d'une remontée ou d'une piste, et chemin piéton jusqu'au village
   foot(o) { return o.P ? o.a : o.s[o.s.length - 1]; }
   walk(o) {
-    if (o.link || (o.P ? o.up !== false : !o.s || o.conn || o.h1 === 0)) return null; const e = this.foot(o), m = Math.round(dist(e, VILLAGE) * M);
+    if (o.link || o.flat || (o.P ? o.up !== false : !o.s || o.conn || o.h1 === 0)) return null; const e = this.foot(o), m = Math.round(dist(e, VILLAGE) * M);
     return m <= WALK_MAX && Math.abs(e.y - this.T.vh) * M < 90 ? { m, cost: Math.round(m * WALK_M / 100) * 100 } : null;
   }
   linkVillage(o) { const w = this.walk(o); if (!w) return 'Trop loin du village'; if (w.cost > this.cash) return 'Budget insuffisant'; this.spend(w.cost); o.link = true; this.graph(); this.goals(); return ''; }
@@ -227,19 +248,19 @@ class Game {
   }
   route() {
     const H = this.hubs, D = this.home = H.map((h, i) => i ? 1e6 : 0), up = !(this.time > LIFTS_END);
-    for (let it = 0; it < H.length + 1; it++) { for (const l of this.lifts) if (!l.why && up) D[l.ha] = Math.min(D[l.ha], D[l.hb] + 200); for (const p of this.pistes) if (!p.why) for (let i = 0; i < p.hubs.length; i++) for (let j = i + 1; j < p.hubs.length; j++) D[p.hubs[i].h] = Math.min(D[p.hubs[i].h], D[p.hubs[j].h] + p.hubs[j].d - p.hubs[i].d); }
-    this.lifts.forEach(l => { l.val = [0, 1, 2].map(s => Math.max(.01, ...H[l.hb].out.filter(o => o.k === 'p' && !o.o.why).map(o => PREF[s][o.o.diff]))); });
-    const v0 = this.lifts.map(l => l.val.slice()); for (let it = 0; it < 2; it++) this.lifts.forEach(l => { for (const o of H[l.hb].out) if (o.k === 'l' && !o.o.why && o.o !== l) l.val = l.val.map((v, s) => Math.max(v, .7 * o.o.val[s])); });
-    this.lifts.forEach(l => { const any = H[l.hb].out.some(o => !o.o.why); if (!any) l.val = [0, 0, 0]; });
+    for (let it = 0; it < H.length + 1; it++) { for (const l of this.lifts) if (!l.why && up) D[l.ha] = Math.min(D[l.ha], D[l.hb] + 200); for (const p of this.pistes) if (!p.why) for (let i = 0; i < p.hubs.length; i++) for (let j = i + 1; j < p.hubs.length; j++) { const a = p.hubs[i], b = p.hubs[j], w = b.d - a.d; if (p.flat) { D[a.h] = Math.min(D[a.h], D[b.h] + w * 1.6); D[b.h] = Math.min(D[b.h], D[a.h] + w * 1.6); } else D[a.h] = Math.min(D[a.h], D[b.h] + w); } }
+    // intérêt de chaque carrefour par niveau, pistes atteignables plus loin comprises
+    const N = this.worth = H.map(() => [0, 0, 0]); for (let it = 0; it < 10; it++) H.forEach((h, i) => { for (const o of h.out) if (!o.o.why) for (let s = 0; s < 3; s++) N[i][s] = Math.max(N[i][s], o.k === 'p' ? Math.max(.01, PREF[s][o.o.diff]) : o.k === 'l' ? .75 * N[o.o.hb][s] : .8 * N[o.to][s]); });
+    this.lifts.forEach(l => l.val = N[l.hb].slice());
   }
-  km(open) { return this.pistes.reduce((a, p) => a + (p.conn && (!open || !p.why) ? p.m / 1000 : 0), 0); }
+  km(open) { return this.pistes.reduce((a, p) => a + (p.conn && !p.flat && (!open || !p.why) ? p.m / 1000 : 0), 0); }
   // ---------- demande ----------
   fair() { const k = this.km(); return 13 + 5.4 * Math.sqrt(k) + this.rep * .13; }
   cars() { return 350 + this.builds.reduce((a, b) => a + (BUILDS[b.type].cars || 0), 0); }
   beds() { return this.builds.reduce((a, b) => a + (BUILDS[b.type].beds || 0), 0); }
   demand(dayOff = 0) {
     const km = this.pistes.some(p => !p.why) ? this.km(true) : 0, d = this.day + dayOff, w = this.wx[dayOff] || this.wx[0], fair = this.fair();
-    const kinds = new Set(this.pistes.filter(p => !p.why).map(p => p.diff)).size;
+    const kinds = new Set(this.pistes.filter(p => !p.why && !p.flat).map(p => p.diff)).size;
     const lifts = this.lifts.some(l => !l.why || l.windOff); if (!km || !lifts) return { day: 0, pm: 0, hotel: 0, occ: 0, want: 0, fair };
     const pot = 4300 * (1 - Math.exp(-km / 20)) * (.72 + .09 * kinds) * (.35 + this.rep / 75) * phase(d).f * (weekend(d) ? 1.3 : .95) * (1 + .1 * (this.season - 1));
     const el = (p, f) => Math.min(1.45, Math.pow(f / Math.max(p, 1), 1.75));
@@ -259,7 +280,7 @@ class Game {
   earn(k, v) { this.cash += v; this.today.in[k] += v; } pay(k, v) { this.cash -= v; this.today.out[k] += v; }
   // ---------- skieurs ----------
   spawn(kind) {
-    const w = this.aw, ec = this.builds.some(b => b.type === 'ecole'), P = this.pistes.filter(p => !p.why), mix = [ec ? .42 : .3, .45, .25].map((v, s) => v * (.06 + Math.max(0, ...P.map(p => PREF[s][p.diff])))), r = Math.random() * (mix[0] + mix[1] + mix[2]), s = r < mix[0] ? 0 : r < mix[0] + mix[1] ? 1 : 2, W = this.weather();
+    const w = this.aw, ec = this.builds.some(b => b.type === 'ecole'), P = this.pistes.filter(p => !p.why && !p.flat), mix = [ec ? .42 : .3, .45, .25].map((v, s) => v * (.06 + Math.max(0, ...P.map(p => PREF[s][p.diff])))), r = Math.random() * (mix[0] + mix[1] + mix[2]), s = r < mix[0] ? 0 : r < mix[0] + mix[1] ? 1 : 2, W = this.weather();
     const price = kind === 'pm' ? this.passPm : this.pass, fair = this.fair() * (kind === 'pm' ? .67 : 1), pr = clamp((fair - price) / fair * 32, -26, 10);
     this.earn('forfaits', price * w); this.today.visitors += w; let sat = 56 + pr + W.W.mood;
     if (pr < -5) this.say('cher', w); if (pr > 6) this.say('donne', w); if (W.W.mood > 3) this.say('soleil', w); if (W.W.mood < -6) this.say('meteo', w);
@@ -276,7 +297,7 @@ class Game {
     const go = T > a.home || a.sat < 14; let opts = h.out.filter(o => !o.o.why && !(o.k === 'l' && T > LIFTS_END));
     if (go) {
       if (h.village) return this.leave(a); let best = null, bd = 1e6;
-      for (const o of opts) { const d = o.k === 'l' ? 200 + this.home[o.o.hb] : Math.min(...o.o.hubs.filter(q => q.d > o.d).map(q => q.d - o.d + this.home[q.h])); if (d < bd) { bd = d; best = o; } }
+      for (const o of opts) { const d = o.k === 'l' ? 200 + this.home[o.o.hb] : o.k === 'z' ? Math.abs(o.d2 - o.d) * 1.6 + this.home[o.to] : Math.min(...o.o.hubs.filter(q => q.d > o.d).map(q => q.d - o.d + this.home[q.h])); if (d < bd) { bd = d; best = o; } }
       if (!best) return this.leave(a); return this.take(a, best);
     }
     if (!a.ate && T > 690 && T < 840 && Math.random() < .75) {
@@ -286,6 +307,7 @@ class Game {
     }
     let tot = 0; for (const o of opts) {
       if (o.k === 'p') { const c = o.o.n / Math.max(1, o.o.m * .11); o.v = PREF[a.s][o.o.diff] * (a.seen.has(o.o) ? 1 : 1.7) * (.35 + .65 * o.o.q) / (1 + c); if (h.out.length > 1 && o.o.hubs.length && this.home[o.o.h1] > 1e5) o.v = 0; }
+      else if (o.k === 'z') o.v = a.lastZ === o.o ? 0 : .55 * this.worth[o.to][a.s];
       else o.v = o.o.val[a.s] * (h.village ? 1 : .8) / (1 + Math.pow(this.qmin(o.o) / 14, 1.4)) * (1 + LIFTS[o.o.type].comfort * .06) * (a.lastLift === o.o ? .8 : 1);
       if (o.v < .03) o.v = 0; tot += o.v;
     }
@@ -295,28 +317,36 @@ class Game {
     if (opts.length) return this.take(a, opts[0]); a.sat -= 15; this.say('ferme', a.w); this.leave(a);
   }
   take(a, o) {
+    if (o.k === 'z') { const p = o.o; Object.assign(a, { st: 'zone', o: p, d: o.d, d2: o.d2, to: o.to, lastZ: p, jump: 1 }); p.n += a.w; p.runs += a.w; return; }
+    a.lastZ = null; if (o.k === 'p' && a.on === o.o) { a.st = 'piste'; a.o = o.o; a.d = o.d; a.o.n += a.w; return; }
     if (o.k === 'l') { a.st = 'queue'; a.o = o.o; a.wait = 0; o.o.q.push(a); }
     else {
-      const p = o.o; a.st = 'piste'; a.o = p; a.d = o.d; p.n += a.w; p.runs += a.w;
-      const over = p.diff - a.s - (a.s ? 1 : 0); let v = a.seen.has(p) ? 1.2 : 4.5; if (over >= 1) { v = -7 * over; this.say('dur', a.w); }
+      const p = o.o; a.st = 'piste'; a.o = p; a.d = o.d; a.jump = 1; p.n += a.w; p.runs += a.w;
+      const over = p.diff - a.s - 1; let v = a.seen.has(p) ? 1.2 : 4.5; if (over >= 1) { v = -7 * over; this.say('dur', a.w); }
       if (p.q < .45) { v -= 4; this.say('neige', a.w); } else if (p.q > .8 && v > 0) { v += 1; this.say('bonneneige', a.w); }
       const c = p.n / Math.max(1, p.m * .11); if (c > 1) { v -= 3 * Math.min(2, c); this.say('foule', a.w); }
       a.sat = Math.min(100, a.sat + v); a.seen.add(p); a.runs++; p.q = Math.max(.05, p.q - a.w * .28 / p.m * (this.weather().temp > 3 ? 1.6 : 1));
     }
   }
+  // place un skieur sur son tracé, en rattrapant en douceur l'écart au changement de piste
+  glide(a, x, z, dt) { if (a.jump) { a.jump = 0; a.ox = a.x - x; a.oz = a.z - z; } const f = Math.exp(-dt * .45); a.ox = (a.ox || 0) * f; a.oz = (a.oz || 0) * f; a.x = x + a.ox; a.z = z + a.oz; }
   move(a, dt) {
+    if (a.st === 'zone') {
+      const p = a.o, dir = Math.sign(a.d2 - a.d) || 1; a.d += dir * 1.9 * dt; const c = along(p.s, a.d), s = p.s[c.i], e = p.s[c.i + 1], L = dist(s, e) || 1, tx = (e.x - s.x) / L * dir, tz = (e.z - s.z) / L * dir, w = 1.4 + a.off;
+      this.glide(a, c.x - tz * w, c.z + tx * w, dt); a.hd = Math.atan2(tx, tz); if ((a.d2 - a.d) * dir <= 0) { p.n -= a.w; a.st = 'hub'; a.hub = a.to; a.pause = .3; } return;
+    }
     if (a.st === 'hub') { if ((a.pause -= dt) <= 0) this.decide(a); return; }
     if (a.st === 'resto') { if ((a.pause -= dt) <= 0) { a.o.in -= a.w; a.st = 'hub'; a.hub = Math.max(0, a.o.hub); a.pause = 1; } return; }
     if (a.st === 'queue') { a.wait += dt; if (a.o.why || this.time > LIFTS_END) { a.o.q.splice(a.o.q.indexOf(a), 1); a.st = 'hub'; a.hub = a.o.ha; a.pause = 4; a.sat -= 3; } return; }
     if (a.st === 'lift') {
-      const l = a.o; if (l.broken > 0) { a.sat -= dt * .12; return; } a.d += LIFTS[l.type].speed * dt; const p = along(l.P, a.d); a.x = p.x + l.nx; a.z = p.z + l.nz; a.y = p.y; a.hd = l.hd;
+      const l = a.o; if (l.broken > 0) { a.held = (a.held || 0) + dt; if (a.held > 12) { a.held = 0; a.sat -= 8; this.say('panne', a.w); a.st = 'hub'; a.hub = l.ha; a.pause = 2; a.x = l.a.x + Math.random() * 4 - 2; a.z = l.a.z + Math.random() * 4 - 2; } return; } a.d += LIFTS[l.type].speed * dt; const p = along(l.P, a.d); a.x = p.x + l.nx; a.z = p.z + l.nz; a.y = p.y; a.hd = l.hd;
       if (a.d >= l.len) { a.st = 'hub'; a.hub = l.hb; a.pause = 1 + Math.random() * 3; a.lastLift = l; a.x = l.b.x + Math.random() * 4 - 2; a.z = l.b.z + Math.random() * 4 - 2; a.sat = Math.min(100, a.sat + LIFTS[l.type].comfort * .4); } return;
     }
     if (a.st === 'piste') {
       const p = a.o, d0 = a.d; a.d += a.sp * dt * (p.g > .5 ? .8 : 1); 
-      for (const q of p.hubs) if (q.d > d0 + .001 && q.d <= a.d && q.d < p.len - .5) if (this.time > a.home || Math.random() < .45) { p.n -= a.w; a.hub = q.h; a.d = q.d; const h = this.hubs[q.h]; if (this.time > a.home && h.village) { this.leave(a); return; } a.st = 'hub'; a.pause = 0; this.decide(a); if (a.st !== 'piste') return; if (a.o !== p) return; break; }
+      for (const q of p.hubs) if (q.d > d0 + .001 && q.d <= a.d && q.d < p.len - 3) if (this.time > a.home || Math.random() < .45) { p.n -= a.w; a.hub = q.h; a.d = q.d; const h = this.hubs[q.h]; if (this.time > a.home && h.village) { this.leave(a); return; } a.st = 'hub'; a.pause = 0; a.on = p; this.decide(a); a.on = null; if (a.st !== 'piste') return; if (a.o !== p) return; break; }
       const c = along(p.s, a.d), i = c.i, s = p.s[i], e = p.s[i + 1], L = dist(s, e) || 1, tx = (e.x - s.x) / L, tz = (e.z - s.z) / L, k = .42 - a.s * .05, w = a.off + Math.sin(a.d * k + a.ph) * 1.5;
-      a.x = c.x - tz * w; a.z = c.z + tx * w; a.hd = Math.atan2(tx, tz) - Math.cos(a.d * k + a.ph) * .7; a.lean = Math.cos(a.d * k + a.ph);
+      this.glide(a, c.x - tz * w, c.z + tx * w, dt); a.hd = Math.atan2(tx, tz) - Math.cos(a.d * k + a.ph) * .7; a.lean = Math.cos(a.d * k + a.ph);
       if (a.d >= p.len) { p.n -= a.w; a.st = 'hub'; a.hub = p.h1; a.pause = 1 + Math.random() * 2; }
     }
   }
@@ -335,7 +365,7 @@ class Game {
     for (const l of this.lifts) {
       if (l.broken > 0) { l.broken -= dt; if (l.broken <= 0) { l.broken = 0; this.status(); this.event(`${l.name} repart.`, 'ok'); } }
       const on = !l.why && T < LIFTS_END && T > OPEN - 20; l.on = on; l.credit = on ? Math.min(l.credit + LIFTS[l.type].cap / 60 * dt, (this.aw || 1) * 1.5 + 6) : 0;
-      while (l.q.length && l.credit >= l.q[0].w) { const a = l.q.shift(); l.credit -= a.w; a.st = 'lift'; a.d = 0; l.rides += a.w; this.today.wait += a.wait * a.w; this.today.waitN += a.w; if (a.wait > 12) { a.sat -= Math.min(12, (a.wait - 12) * .3); this.say('attente', a.w); } else if (a.wait < 5) a.sat = Math.min(100, a.sat + .6); }
+      while (l.q.length && l.credit >= l.q[0].w && l.q[0].wait > 1.6) { const a = l.q.shift(); l.credit -= a.w; a.st = 'lift'; a.d = 0; l.rides += a.w; this.today.wait += a.wait * a.w; this.today.waitN += a.w; if (a.wait > 12) { a.sat -= Math.min(12, (a.wait - 12) * .3); this.say('attente', a.w); } else if (a.wait < 5) a.sat = Math.min(100, a.sat + .6); }
       for (let i = 0; i < l.q.length; i++) { const a = l.q[i], row = Math.floor(i / 4), r = row % 16, s = Math.floor(row / 16); const tx = l.a.x - l.dx * (2.5 + r * .9) + l.dz * ((i % 4 - 1.5) * .8 + s * 4), tz = l.a.z - l.dz * (2.5 + r * .9) - l.dx * ((i % 4 - 1.5) * .8 + s * 4), c = Math.min(1, dt * 1.2); a.x += (tx - a.x) * c; a.z += (tz - a.z) * c; a.hd = l.hd; }
       if (on && l.rides > 100 && Math.random() < dt / 510 * (.012 + l.wear * .22)) { l.broken = 50 + Math.random() * 90; this.status(); this.event(`Panne sur ${l.name}. Envoie une équipe pour accélérer.`, 'bad'); }
     }
@@ -376,8 +406,8 @@ class Game {
     const L = dist(l.a, l.b); l.dx = (l.b.x - l.a.x) / L; l.dz = (l.b.z - l.a.z) / L; l.hd = Math.atan2(l.dx, l.dz); l.nx = l.dz * .9; l.nz = -l.dx * .9; delete l.free; this.lifts.push(l); if (!o.free) { this.graph(); this.goals(); } return l;
   }
   addPiste(pts, o = {}) {
-    const e = evalPiste(this.T, pts); if (!o.free) { if (e.err) return { err: e.err }; if (e.cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(e.cost); }
-    const p = { id: this.uid++, name: PNAMES[this.pistes.length % PNAMES.length], open: true, art: 0, q: 1, cannons: false, runs: 0, runs0: 0, built: this.stamp(), ...o, ...e, pts: pts.map(q => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1) })), n: 0 };
+    const e = (o.flat ? evalFlat : evalPiste)(this.T, pts); if (!o.free) { if (e.err) return { err: e.err }; if (e.cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(e.cost); }
+    const p = { id: this.uid++, name: o.flat ? 'Liaison ' + (this.pistes.filter(p => p.flat).length + 1) : PNAMES[this.pistes.filter(p => !p.flat).length % PNAMES.length], open: true, art: 0, q: 1, cannons: false, runs: 0, runs0: 0, built: this.stamp(), ...o, ...e, pts: pts.map(q => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1) })), n: 0 };
     const ys = p.s.map(s => s.y).sort((a, b) => a - b); p.e = this.T.e(ys[Math.floor(ys.length * .25)]); delete p.free; this.pistes.push(p); if (!o.free) { this.graph(); this.goals(); } return p;
   }
   checkBuild(type, x, z) {
@@ -394,12 +424,27 @@ class Game {
   save() {
     const r = v => Math.round(v * 100) / 100, pick = (o, k) => Object.fromEntries(k.map(q => [q, o[q]])), C = ['name', 'open', 'built'];
     return { v: 1, massif: this.massif.id, seed: this.seed, name: this.name, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
-      lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'link']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
+      lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'link', 'flat']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
+  }
+  // contrôle un fichier importé : ne garde que des valeurs connues et bornées
+  static clean(r) {
+    if (!r || typeof r !== 'object' || !MASSIFS.some(m => m.id === r.massif) || !Array.isArray(r.lifts) || !Array.isArray(r.pistes) || !Array.isArray(r.builds)) throw new Error('format');
+    const num = (v, a, b, d) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; }, int = (...a) => Math.round(num(...a)), str = (v, d) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 28) : d), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []), xy = v => num(v, 2 - HALF, HALF - 2, 0);
+    const nums = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^[a-z]{1,20}$/.test(k)).slice(0, 30).map(([k, v]) => [k, num(v, -1e9, 1e9, 0)])), wid = v => (Object.hasOwn(WX, v) ? v : 'nuages');
+    const rec = h => ({ day: int(h.day, 1, DAYS, 1), season: int(h.season, 1, 999, 1), ...Object.fromEntries(['visitors', 'sat', 'inn', 'out', 'net', 'wait'].map(k => [k, num(h[k], -1e9, 1e9, 0)])), book: { in: nums(h.book && h.book.in), out: nums(h.book && h.book.out) }, talk: Object.fromEntries(Object.entries(nums(h.talk)).filter(([k]) => Object.hasOwn(TALK, k))), wx: wid(h.wx) }), obj = v => v && typeof v === 'object';
+    const m = MASSIFS.find(q => q.id === r.massif), t = obj(r.totals) ? r.totals : {}, dep = arr(r.depth, 2), base = o => ({ open: o.open !== false, built: num(o.built, 0, 1e9, 0) });
+    const s = { v: 1, massif: m.id, seed: int(r.seed, 1, 4294967295, 42), name: str(r.name, 'Ma station'), day: int(r.day, 1, DAYS, 1), season: int(r.season, 1, 999, 1), time: num(r.time, 0, 1439, 440), cash: num(r.cash, -1e9, 1e10, m.cash), loan: num(r.loan, 0, 1e7, 0), rep: num(r.rep, 0, 100, 45), goal: int(r.goal, 0, GOALS.length, 0),
+      pass: int(r.pass, 10, 90, 28), passPm: int(r.passPm, 6, 60, 19), meal: int(r.meal, 8, 40, 16), room: int(r.room, 30, 200, 75), groomers: int(r.groomers, 1, 50, 1), autoPida: r.autoPida === true, autoCannon: r.autoCannon !== false, depth: [0, 1].map(i => num(dep[i], 0, 260, m.snow[i])), snow24: num(r.snow24, 0, 300, 0), risk: int(r.risk, 1, 5, 1),
+      history: arr(r.history, 80).filter(obj).map(rec), last: obj(r.last) ? rec(r.last) : null, totals: { visitors: num(t.visitors, 0, 1e9, 0), net: num(t.net, -1e10, 1e10, 0), sat: num(t.sat, 0, 1e12, 0), satW: num(t.satW, 0, 1e10, 0) }, wx: arr(r.wx, 6).filter(obj).map(w => ({ am: wid(w.am), pm: wid(w.pm), t: num(w.t, -40, 30, -3), w: num(w.w, .2, 3, 1) })), seasonEnd: r.seasonEnd === true, broke: r.broke === true,
+      lifts: arr(r.lifts, 80).filter(l => obj(l) && Object.hasOwn(LIFTS, l.type) && Array.isArray(l.a) && Array.isArray(l.b)).map(l => ({ ...base(l), type: l.type, name: str(l.name, LIFTS[l.type].name), wear: num(l.wear, 0, 1, 0), rides0: int(l.rides0, 0, 1e7, 0), link: l.link === true, a: l.a.slice(0, 2).map(xy), b: l.b.slice(0, 2).map(xy) })).filter(l => l.a.length === 2 && l.b.length === 2 && Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) > 5),
+      pistes: arr(r.pistes, 150).filter(obj).map(p => ({ ...base(p), name: str(p.name, 'Piste'), art: num(p.art, 0, 300, 0), q: num(p.q, 0, 1, 1), cannons: p.cannons === true, aval: p.aval === true, runs0: int(p.runs0, 0, 1e7, 0), link: p.link === true, flat: p.flat === true, pts: arr(p.pts, 80).filter(obj).map(q => ({ x: xy(q.x), z: xy(q.z) })).filter((q, i, a) => !i || dist(q, a[i - 1]) > .5) })).filter(p => p.pts.length > 1),
+      builds: arr(r.builds, 100).filter(b => obj(b) && Object.hasOwn(BUILDS, b.type)).map(b => ({ type: b.type, x: xy(b.x), z: xy(b.z), name: str(b.name, 'Bâtiment'), built: num(b.built, 0, 1e9, 0) })) };
+    return s;
   }
   load(s) {
     for (const k of ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']) if (s[k] !== undefined) this[k] = s[k];
     s.lifts.forEach(l => this.addLift(l.type, { x: l.a[0], z: l.a[1] }, { x: l.b[0], z: l.b[1] }, { name: l.name, open: l.open, built: l.built, wear: l.wear, rides0: l.rides0, link: l.link, free: true }));
-    s.pistes.forEach(p => this.addPiste(p.pts, { ...p, free: true })); s.builds.forEach(b => this.addBuild(b.type, b.x, b.z, { name: b.name, built: b.built, free: true }));
+    s.pistes.forEach(p => this.addPiste(p.pts, { ...p, free: true })); s.builds.forEach(b => this.addBuild(b.type, b.x, b.z, { name: b.name, built: b.built, free: true })); while (this.wx.length < 6) this.addWx();
   }
 }
-if (typeof module !== 'undefined') module.exports = { Game, Terrain, MASSIFS, LIFTS, DIFFS, BUILDS, evalPiste, evalLift, VILLAGE, M };
+if (typeof module !== 'undefined') module.exports = { Game, Terrain, MASSIFS, LIFTS, DIFFS, BUILDS, evalPiste, evalFlat, evalLift, VILLAGE, M };

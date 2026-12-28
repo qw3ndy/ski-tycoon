@@ -32,6 +32,9 @@ button.wide{width:100%}
 #mstats dt{font-size:13px;color:var(--soft);grid-row:2}#mstats dd{margin:0;font:600 19px var(--head)}
 label{font-weight:600}
 input:not([type=range]){height:44px;width:100%;border:1.5px solid #9aa8bc;border-radius:8px;padding:0 12px;background:#fff}
+textarea{width:100%;font:14px/1.4 ui-monospace,monospace;border:1.5px solid #9aa8bc;border-radius:8px;padding:8px 10px;resize:vertical;color:inherit;background:#fff;word-break:break-all}
+textarea:focus-visible,#jfile:focus-visible{outline:3px solid #1f6fd6;outline-offset:2px}
+#mbox .row{margin-top:12px}#jfile{height:auto;border:0;padding:8px 0}
 /* bandeau */
 #top{position:fixed;top:10px;left:10px;right:10px;margin:auto;width:fit-content;max-width:calc(100% - 20px);display:flex;align-items:center;background:var(--snow);border-radius:12px;box-shadow:0 4px 18px #0b183833;padding:4px}
 #top>div:not(#speed),#wxbtn{display:grid;padding:3px 14px;border-right:1px solid var(--line);line-height:1.15}
