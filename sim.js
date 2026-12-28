@@ -22,7 +22,7 @@ const LIFTS = {
 const DIFFS = [
   { name: 'verte', color: '#1c9a55', max: .22 }, { name: 'bleue', color: '#1f6fd6', max: .34 },
   { name: 'rouge', color: '#e0342b', max: .5 }, { name: 'noire', color: '#1c1c24', max: 9 }];
-const PISTE_M = 32, CANNON_M = 45;
+const PISTE_M = 32, CANNON_M = 45, WALK_M = 40, WALK_MAX = 500;
 const BUILDS = {
   resto: { name: 'Restaurant d’altitude', cost: 90000, day: 700, seats: 140, text: 'Nourrit les skieurs entre 11 h 30 et 14 h. À poser près d’une gare ou d’une piste.' },
   parking: { name: 'Parking, 400 places', cost: 45000, day: 120, cars: 400, text: 'Sans place, les visiteurs font demi-tour. Près du village.' },
@@ -186,20 +186,21 @@ class Game {
   pdepth(p) { return Math.round(this.natural(p.e) + p.art); }
   // ---------- réseau ----------
   graph() {
-    const H = this.hubs = [{ pos: [{ x: VILLAGE.x, z: VILLAGE.z }], village: true, r: VILLAGE.r }];
-    const find = (p, add) => { let i = H.findIndex(h => h.pos.some(q => dist(p, q) < (h.village ? VILLAGE.r : 9))); if (i < 0) { H.push({ pos: [p] }); i = H.length - 1; } else if (add && !H[i].village) H[i].pos.push(p); return i; };
+    const H = this.hubs = [{ pos: [{ x: VILLAGE.x, z: VILLAGE.z, r: VILLAGE.r }], village: true }];
+    for (const o of [...this.lifts, ...this.pistes]) if (o.link) { const e = this.foot(o); H[0].pos.push({ x: e.x, z: e.z, r: 9 }); }
+    const find = (p, add) => { let i = H.findIndex(h => h.pos.some(q => dist(p, q) < (q.r || 9))); if (i < 0) { H.push({ pos: [p] }); i = H.length - 1; } else if (add && !H[i].village) H[i].pos.push(p); return i; };
     for (const l of this.lifts) { l.ha = find(l.a, true); l.hb = find(l.b, true); }
     for (const p of this.pistes) { p.h0 = find(p.s[0], false); p.h1 = find(p.s[p.s.length - 1], false); }
     for (const p of this.pistes) {
       p.hubs = []; H.forEach((h, i) => {
         if (i === p.h0) p.hubs.push({ h: i, d: 0 }); else if (i === p.h1) p.hubs.push({ h: i, d: p.len }); else {
-          let b = h.village ? 12 : 6, at = -1; for (const s of p.s) for (const q of h.pos) { const d = dist(s, q); if (d < b) { b = d; at = s.d; } } if (at >= 0) p.hubs.push({ h: i, d: at });
+          let b = 1, at = -1; for (const s of p.s) for (const q of h.pos) { const d = dist(s, q) / (q.r > 9 ? 12 : 6); if (d < b) { b = d; at = s.d; } } if (at >= 0) p.hubs.push({ h: i, d: at });
         } }); if (p.h0 === p.h1) p.hubs.push({ h: p.h1, d: p.len }); p.hubs.sort((a, b) => a.d - b.d);
     }
     const E = []; for (const l of this.lifts) E.push([l.ha, l.hb]); for (const p of this.pistes) for (let i = 0; i < p.hubs.length; i++) for (let j = i + 1; j < p.hubs.length; j++) E.push([p.hubs[i].h, p.hubs[j].h]);
     const flood = f => { const S = new Set([0]); let c = 1; while (c) { c = 0; for (const e of E) { const [a, b] = f ? e : [e[1], e[0]]; if (S.has(a) && !S.has(b)) { S.add(b); c = 1; } } } return S; };
     const F = flood(true), R = flood(false);
-    for (const l of this.lifts) l.conn = F.has(l.ha) && R.has(l.hb);
+    for (const l of this.lifts) { l.up = F.has(l.ha); l.conn = l.up && R.has(l.hb); }
     for (const p of this.pistes) p.conn = p.h0 !== p.h1 && F.has(p.h0) && R.has(p.h1);
     for (const b of this.builds) { b.hub = -1; let d = 16; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(b, q); if (e < d) { d = e; b.hub = i; } })); }
     H.forEach(h => { h.out = []; h.resto = []; });
@@ -208,11 +209,18 @@ class Game {
     this.agents = (this.agents || []).filter(a => !a.hubDirty); for (const a of this.agents) if (a.st === 'hub' || a.st === 'resto') { let b = 1e9; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(a, q); if (e < b) { b = e; a.hub = i; } })); }
     this.status(); this.version++;
   }
+  // bout bas d'une remontée ou d'une piste, et chemin piéton jusqu'au village
+  foot(o) { return o.P ? o.a : o.s[o.s.length - 1]; }
+  walk(o) {
+    if (o.link || (o.P ? o.up !== false : !o.s || o.conn || o.h1 === 0)) return null; const e = this.foot(o), m = Math.round(dist(e, VILLAGE) * M);
+    return m <= WALK_MAX && Math.abs(e.y - this.T.vh) * M < 90 ? { m, cost: Math.round(m * WALK_M / 100) * 100 } : null;
+  }
+  linkVillage(o) { const w = this.walk(o); if (!w) return 'Trop loin du village'; if (w.cost > this.cash) return 'Budget insuffisant'; this.spend(w.cost); o.link = true; this.graph(); this.goals(); return ''; }
   status() {
     const w = this.weather(); let ch = false;
     for (const l of this.lifts) {
       const wind = this.windAt(l.b.y, w.wind), lim = LIFTS[l.type].wind; if (l.windOff ? wind < lim - 7 : wind > lim) l.windOff = !l.windOff;
-      const r = !l.conn && !l.solo ? 'Non relié au village' : !l.open ? 'Fermée' : l.broken > 0 ? 'En panne' : l.windOff ? 'Arrêtée : vent' : ''; if (r !== l.why) { l.why = r; ch = true; }
+      const r = !l.conn ? (l.up ? 'Il manque une piste de retour' : 'Gare du bas non reliée au village') : !l.open ? 'Fermée' : l.broken > 0 ? 'En panne' : l.windOff ? 'Arrêtée : vent' : ''; if (r !== l.why) { l.why = r; ch = true; }
     }
     for (const p of this.pistes) { const r = !p.conn ? 'Non reliée' : !p.open ? 'Fermée' : p.aval ? 'Fermée : avalanche' : this.pdepth(p) < 15 ? 'Pas assez de neige' : ''; if (r !== p.why) { p.why = r; ch = true; } }
     if (ch || !this.home || this.home.length !== this.hubs.length) this.route(); return ch;
@@ -386,11 +394,11 @@ class Game {
   save() {
     const r = v => Math.round(v * 100) / 100, pick = (o, k) => Object.fromEntries(k.map(q => [q, o[q]])), C = ['name', 'open', 'built'];
     return { v: 1, massif: this.massif.id, seed: this.seed, name: this.name, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
-      lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
+      lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'link']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
   }
   load(s) {
     for (const k of ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']) if (s[k] !== undefined) this[k] = s[k];
-    s.lifts.forEach(l => this.addLift(l.type, { x: l.a[0], z: l.a[1] }, { x: l.b[0], z: l.b[1] }, { name: l.name, open: l.open, built: l.built, wear: l.wear, rides0: l.rides0, free: true }));
+    s.lifts.forEach(l => this.addLift(l.type, { x: l.a[0], z: l.a[1] }, { x: l.b[0], z: l.b[1] }, { name: l.name, open: l.open, built: l.built, wear: l.wear, rides0: l.rides0, link: l.link, free: true }));
     s.pistes.forEach(p => this.addPiste(p.pts, { ...p, free: true })); s.builds.forEach(b => this.addBuild(b.type, b.x, b.z, { name: b.name, built: b.built, free: true }));
   }
 }

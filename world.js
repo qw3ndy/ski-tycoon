@@ -81,7 +81,7 @@ class World {
   placeTrees(G) {
     const o = new T3.Object3D(), col = C('#fff'), cell = new Set(), key = (x, z) => Math.round(x / 2) * 1000 + Math.round(z / 2);
     if (G) { const mark = (x, z, r) => { for (let a = -r; a <= r; a += 1.5) for (let b = -r; b <= r; b += 1.5) if (a * a + b * b <= r * r) cell.add(key(x + a, z + b)); };
-      G.pistes.forEach(p => p.s.forEach(s => mark(s.x, s.z, 5))); G.lifts.forEach(l => { for (let d = 0; d < l.len; d += 2) { const q = along(l.P, d); mark(q.x, q.z, 3); } mark(l.a.x, l.a.z, 6); mark(l.b.x, l.b.z, 6); }); G.builds.forEach(b => mark(b.x, b.z, 7)); }
+      G.pistes.forEach(p => p.s.forEach(s => mark(s.x, s.z, 5))); G.lifts.forEach(l => { for (let d = 0; d < l.len; d += 2) { const q = along(l.P, d); mark(q.x, q.z, 3); } mark(l.a.x, l.a.z, 6); mark(l.b.x, l.b.z, 6); }); G.builds.forEach(b => mark(b.x, b.z, 7)); [...G.lifts, ...G.pistes].forEach(o => { if (o.link) { const e = G.foot(o); for (let k = 0; k <= 30; k++) mark(lerp(e.x, VILLAGE.x, k / 30), lerp(e.z, VILLAGE.z, k / 30), 2); } }); }
     this.trees.forEach((t, i) => { const h = cell.has(key(t.x, t.z)); o.position.set(t.x, t.y - .1, t.z); o.rotation.y = t.r; o.scale.setScalar(h ? 0 : t.s); o.updateMatrix(); this.tm.setMatrixAt(i, o.matrix); col.setScalar(.82 + t.v * .3); this.tm.setColorAt(i, col); }); this.tm.instanceMatrix.needsUpdate = true; this.tm.instanceColor.needsUpdate = true;
   }
   chalet(w, h, d, body = '#a8693f') {
@@ -108,6 +108,7 @@ class World {
   paintPistes(G) {
     const x = this.tex.getContext('2d'), S = 2048 / (2 * HALF), u = v => (v + HALF) * S; x.clearRect(0, 0, 2048, 2048); x.lineCap = x.lineJoin = 'round';
     for (const l of G.lifts) { x.strokeStyle = 'rgba(236,243,252,.55)'; x.lineWidth = 3.6 * S; x.beginPath(); x.moveTo(u(l.a.x), u(l.a.z)); x.lineTo(u(l.b.x), u(l.b.z)); x.stroke(); }
+    for (const o of [...G.lifts, ...G.pistes]) if (o.link) { const e = G.foot(o); for (const [c, w] of [['#a8875f', 2.8], ['#e6d6ba', 2.1]]) { x.strokeStyle = c; x.lineWidth = w * S; x.beginPath(); x.moveTo(u(e.x), u(e.z)); x.lineTo(u(VILLAGE.x), u(VILLAGE.z)); x.stroke(); } }
     const path = (p, off = 0) => { x.beginPath(); p.s.forEach((s, i) => { const a = p.s[Math.max(0, i - 1)], b = p.s[Math.min(p.s.length - 1, i + 1)], L = dist(a, b) || 1, X = u(s.x - (b.z - a.z) / L * off), Z = u(s.z + (b.x - a.x) / L * off); i ? x.lineTo(X, Z) : x.moveTo(X, Z); }); x.stroke(); };
     for (const p of G.pistes) { x.globalAlpha = p.why ? .45 : .85; x.strokeStyle = DIFFS[p.diff].color; x.lineWidth = 7.9 * S; path(p); }
     x.globalAlpha = 1; for (const p of G.pistes) {
@@ -132,9 +133,9 @@ class World {
     if (b.type === 'ecole') { const p = this.chalet(5, 3, 4.4, '#c8412f'); for (let i = 0; i < 5; i++) p[0].push([box(.16, 2, .08), ['#ffcf33', '#1f6fd6', '#fff', '#1c9a55', '#e0342b'][i], -1.6 + i * .8, 1.6, 2.7]); this.put(this.net, p, x, y, z); }
     if (b.type === 'parking') { const K = [[box(11, 1, 9), '#6d7480', 0, .1, 0]], c = ['#e0342b', '#fff', '#2456a6', '#39424e', '#ffcf33', '#9db0c4']; for (let i = 0; i < 5; i++) for (const s of [-1, 1]) K.push([box(.1, .04, 2.6), '#fff', -5 + i * 2, .63, s * 2.8]); this.put(this.net, [K, []], x, y + .1, z); b.cars = []; for (let i = 0; i < 10; i++) { const q = c[(i * 7 + b.id) % 6], m = this.put(this.net, [[[box(1.2, .6, 2.1), q, 0, .55, 0], [box(1, .5, 1.1), '#26303c', 0, 1, -.1]], []], x - 4 + (i % 5) * 2, y + .6, z + (i < 5 ? -2.8 : 2.8)); b.cars.push(m); } }
   }
-  tag(text, bg, x, y, z, ref) {
+  tag(text, bg, x, y, z, ref, group = this.tags) {
     const c = document.createElement('canvas'), k = c.getContext('2d'), F = '600 34px "Barlow Semi Condensed","Arial Narrow",sans-serif'; k.font = F; const w = Math.ceil(k.measureText(text).width) + 34; c.width = w; c.height = 54; k.font = F; k.fillStyle = bg; k.beginPath(); k.roundRect ? k.roundRect(1, 1, w - 2, 52, 9) : k.rect(1, 1, w - 2, 52); k.fill(); k.strokeStyle = '#fff'; k.lineWidth = 3; k.stroke(); k.fillStyle = '#fff'; k.fillText(text, 17, 39);
-    const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; const s = new T3.Sprite(new T3.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true, fog: false })); const h = this.small ? .032 : .024; s.scale.set(h * w / 54, h, 1); s.center.set(.5, 0); s.position.set(x, y, z); s.renderOrder = 9; s.ref = ref; this.tags.add(s);
+    const t = new T3.CanvasTexture(c); t.colorSpace = T3.SRGBColorSpace; const s = new T3.Sprite(new T3.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true, fog: false })); const h = this.small ? .032 : .024; s.scale.set(h * w / 54, h, 1); s.center.set(.5, 0); s.position.set(x, y, z); s.renderOrder = 9; s.ref = ref; group.add(s);
   }
   makeTags(G) {
     this.clear(this.tags); const W = o => o.why ? ` · ${o.why.toLowerCase()}` : '';
@@ -149,8 +150,8 @@ class World {
   }
   dot(p, c, r = 1.1) { const m = new T3.Mesh(new T3.SphereGeometry(r, 14, 10), new T3.MeshBasicMaterial({ color: c, depthTest: false, transparent: true })); m.renderOrder = 8; m.position.set(p.x, this.T.h(p.x, p.z) + .6, p.z); this.ghost.add(m); }
   ring(p, r, c) { const s = []; for (let i = 0; i <= 40; i++) s.push({ x: p.x + Math.cos(i / 20 * Math.PI) * r, z: p.z + Math.sin(i / 20 * Math.PI) * r }); this.ghost.add(this.strip(s, .35, () => c, .95)); }
-  ghostPiste(pts, e, snap) { this.clear(this.ghost); if (e && e.s.length > 1) this.ghost.add(this.strip(e.s, 3.4, p => p.up ? '#ffb300' : DIFFS[DIFFS.findIndex(d => p.g <= d.max)].color)); pts.forEach(p => this.dot(p, '#fff')); if (snap) this.ring(snap, 4, '#ffcf33'); }
-  ghostLift(e, a, snap) { this.clear(this.ghost); if (e) { const c = e.err ? '#e0342b' : '#16243a', K = []; e.P.forEach((p, i) => { K.push([cyl(.25, .35, p.y - p.gy, 7), c, p.x, (p.y + p.gy) / 2, p.z]); if (i) { const q = e.P[i - 1], L = p.d - q.d, b = box(.4, .3, L); b.rotateX(-Math.asin((p.y - q.y) / L)); K.push([b, c, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, Math.atan2(p.x - q.x, p.z - q.z)]); } }); this.ghost.add(new T3.Mesh(merged(K), this.mat)); this.dot(e.a, c, 1.5); this.dot(e.b, c, 1.5); } else if (a) this.dot(a, '#16243a', 1.5); if (snap) this.ring(snap, 4, '#ffcf33'); }
+  ghostPiste(pts, e, snap) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e && e.s.length > 1) this.ghost.add(this.strip(e.s, 3.4, p => p.up ? '#ffb300' : DIFFS[DIFFS.findIndex(d => p.g <= d.max)].color)); pts.forEach(p => this.dot(p, '#fff')); if (snap) this.ring(snap, 4, '#ffcf33'); }
+  ghostLift(e, a, snap) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e) { const c = e.err ? '#e0342b' : '#16243a', K = []; e.P.forEach((p, i) => { K.push([cyl(.25, .35, p.y - p.gy, 7), c, p.x, (p.y + p.gy) / 2, p.z]); if (i) { const q = e.P[i - 1], L = p.d - q.d, b = box(.4, .3, L); b.rotateX(-Math.asin((p.y - q.y) / L)); K.push([b, c, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, Math.atan2(p.x - q.x, p.z - q.z)]); } }); this.ghost.add(new T3.Mesh(merged(K), this.mat)); this.dot(e.a, c, 1.5); this.dot(e.b, c, 1.5); this.tag('Bas', c, e.a.x, e.a.y + 4, e.a.z, null, this.ghost); this.tag('Haut', c, e.b.x, e.b.y + 4, e.b.z, null, this.ghost); } else if (a) this.dot(a, '#16243a', 1.5); if (snap) this.ring(snap, 4, '#ffcf33'); }
   ghostBuild(p, ok) { this.clear(this.ghost); if (p) { this.ring(p, 5, ok ? '#1c9a55' : '#e0342b'); this.dot(p, ok ? '#1c9a55' : '#e0342b', 1.4); } }
   select(o) { this.clear(this.ghost); if (!o) return; if (o.s) this.ghost.add(this.strip(o.s, 4.6, () => '#ffcf33', .45)); else if (o.P) { this.ring(o.a, 6, '#ffcf33'); this.ring(o.b, 6, '#ffcf33'); } else this.ring(o, 7, '#ffcf33'); }
   // ---------- skieurs, dameuses, flocons ----------
