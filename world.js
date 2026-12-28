@@ -135,7 +135,7 @@ class World {
     const poles = [], can = []; for (const p of G.pistes) {
       for (let d = 4, k = 0; d < p.len; d += 11, k++) { const q = along(p.s, d), a = p.s[q.i], b = p.s[q.i + 1], L = dist(a, b) || 1, s = k % 2 ? 1 : -1, w = p.flat ? 5 : 4, x = q.x - (b.z - a.z) / L * w * s, z = q.z + (b.x - a.x) / L * w * s; poles.push([x, z, p.flat ? FLAT.color : DIFFS[p.diff].color]); if (p.cannons && k % 2) can.push([x, z, Math.atan2(q.x - x, q.z - z)]); } }
     const o = new T3.Object3D(); if (poles.length) { const im = new T3.InstancedMesh(merged([[cyl(.07, .07, 1.7, 5), '#fff', 0, .85, 0], [cyl(.42, .42, .1, 14).rotateX(1.57), '#fff', 0, 1.7, 0]]), this.mat, poles.length); poles.forEach(([x, z, c], i) => { o.position.set(x, T.h(x, z), z); o.rotation.y = 0; o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, C(c)); }); im.frustumCulled = false; this.net.add(im); }
-    this.buildPark(G); if (can.length) { const im = new T3.InstancedMesh(merged([[cyl(.12, .16, 1.6, 6), '#5a6270', 0, .8, 0], [cyl(.5, .38, 1.1, 10).rotateX(1.2), '#f3c21c', 0, 1.9, .2]]), this.mat, can.length); can.forEach(([x, z, r], i) => { o.position.set(x, T.h(x, z), z); o.rotation.y = r; o.updateMatrix(); im.setMatrixAt(i, o.matrix); this.cannonPts.push([x, T.h(x, z) + 2, z, r]); }); im.frustumCulled = false; this.net.add(im); }
+    this.buildPark(G); this.arrows(G); if (can.length) { const im = new T3.InstancedMesh(merged([[cyl(.12, .16, 1.6, 6), '#5a6270', 0, .8, 0], [cyl(.5, .38, 1.1, 10).rotateX(1.2), '#f3c21c', 0, 1.9, .2]]), this.mat, can.length); can.forEach(([x, z, r], i) => { o.position.set(x, T.h(x, z), z); o.rotation.y = r; o.updateMatrix(); im.setMatrixAt(i, o.matrix); this.cannonPts.push([x, T.h(x, z) + 2, z, r]); }); im.frustumCulled = false; this.net.add(im); }
     this.makeTags(G);
   }
   paintPistes(G) {
@@ -171,6 +171,18 @@ class World {
     if (b.type === 'parking') { const K = [[box(11, 1, 9), '#6d7480', 0, .1, 0]], c = ['#e0342b', '#fff', '#2456a6', '#39424e', '#ffcf33', '#9db0c4']; for (let i = 0; i < 5; i++) for (const s of [-1, 1]) K.push([box(.1, .04, 2.6), '#fff', -5 + i * 2, .63, s * 2.8]); this.put(this.net, [K, []], x, y + .1, z); b.cars = []; for (let i = 0; i < 10; i++) { const q = c[(i * 7 + b.id) % 6], m = this.put(this.net, [[[box(1.2, .6, 2.1), q, 0, .55, 0], [box(1, .5, 1.1), '#26303c', 0, 1, -.1]], []], x - 4 + (i % 5) * 2, y + .6, z + (i < 5 ? -2.8 : 2.8)); b.cars.push(m); } }
   }
   // tremplins, réceptions et bosses des pistes freestyle
+  // chevrons discrets dans le sens de la descente ; tête-bêche sur les liaisons à double sens
+  arrows(G) {
+    const pos = [], col = [], idx = [], T = this.T, C = new T3.Color(), one = (p, d, way) => {
+      const a = along(p.s, d - .8), b = along(p.s, d + .8), c = along(p.s, d), L = dist(a, b) || 1, fx = (b.x - a.x) / L * way, fz = (b.z - a.z) / L * way, k0 = pos.length / 3, up = p.park ? Math.max(0, parkY(p, d).y) : 0;
+      for (const u of [-1, -.5, 0, .5, 1]) for (const e of [0, .6]) { const f = 1 - Math.abs(u) * 1.4 - e, x = c.x + fx * f - fz * u * 1.25, z = c.z + fz * f + fx * u * 1.25; pos.push(x, T.h(x, z) + .22 + up, z); col.push(C.r, C.g, C.b); }
+      for (let i = 0; i < 4; i++) { const k = k0 + i * 2; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
+    };
+    for (const p of G.pistes) { const n = Math.max(1, Math.round(p.len / 22)); C.set(pcol(p)); for (let i = 0; i < n; i++) { const d = p.len * (i + .5) / n; if (p.flat) { one(p, d + 1.6, 1); one(p, d - 1.6, -1); } else if (!p.park) one(p, d, 1); }
+      if (p.park) { one(p, 6, 1); const M = moguls(p); for (const [a, b] of M) if (b + 3 < p.len - 3) one(p, b + 2, 1); } }
+    if (!idx.length) return; const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+    const m = new T3.Mesh(g, new T3.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .55, side: T3.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.renderOrder = 2; this.net.add(m); this.chev = idx.length / 24;
+  }
   buildPark(G) {
     const K = [], B = []; for (const p of G.pistes) if (p.park) {
       const at = (d, off = 0) => { const q = along(p.s, d), a = p.s[q.i], b = p.s[q.i + 1], L = dist(a, b) || 1, x = q.x - (b.z - a.z) / L * off, z = q.z + (b.x - a.x) / L * off; return { x, z, y: this.T.h(x, z), hd: Math.atan2(b.x - a.x, b.z - a.z) }; };
