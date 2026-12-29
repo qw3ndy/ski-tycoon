@@ -135,3 +135,5 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #resume:not([hidden])~.row #start{background:var(--ink)}
 @media(max-height:820px) and (min-width:761px){#menu .lead{display:none}#menu{gap:10px;padding-block:18px}#massifs button{height:88px}}
+[data-a=drive]{display:flex;align-items:center;justify-content:center;gap:9px}
+@media(max-width:760px){#speed button{width:clamp(34px,10vw,40px)}}

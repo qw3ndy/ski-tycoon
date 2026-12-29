@@ -3,10 +3,11 @@
 const PACES = { court: { name: 'Rapide', fast: 190, night: 1300, build: 1.7, scene: 4.5, every: 5 }, normal: { name: 'Normal', fast: 88, night: 900, build: 2.8, scene: 7, every: 2 }, long: { name: 'Détaillé', fast: 38, night: 650, build: 3.4, scene: 11, every: 1 } };
 class Director {
   // hooks : say(titre, texte), note(texte), built(), change()
-  constructor(G, W, pace, hooks) {
-    Object.assign(this, { G, W, h: hooks, pace, t: 0, day: 0, works: 0, shot: null, free: 0, paused: false, done: false, steps: [], n: 0, sceneDay: 0 });
-    G.autoTip = true; G.autoMax = 400000; G.autoPida = true; this.cut({ kind: 'intro', left: 5, rate: 0 });
-    hooks.say(G.name, `${Math.round(G.cash).toLocaleString('fr-FR')} € en caisse, une montagne vide et 40 jours de saison. La station va se construire toute seule.`);
+  // own : partie du joueur, prise en cours de route
+  constructor(G, W, pace, hooks, own = null) {
+    Object.assign(this, { G, W, h: hooks, pace, own, t: 0, day: 0, works: 0, shot: null, free: 0, paused: false, done: false, steps: [], n: 0, sceneDay: 0 });
+    G.autoTip = true; G.autoMax = 400000; G.autoPida = true; this.cut({ kind: 'intro', left: own ? 2.5 : 5, rate: 0 });
+    if (own) hooks.say('Pilotage automatique', `${G.name} continue toute seule à partir du jour ${G.day}. Tu peux reprendre la main quand tu veux.`); else hooks.say(G.name, `${Math.round(G.cash).toLocaleString('fr-FR')} € en caisse, une montagne vide et 40 jours de saison. La station va se construire toute seule.`);
   }
   get P() { return PACES[this.pace]; }
   cut(s) { this.shot = s; this.spin = this.n++ % 2 ? 1 : -1; }
