@@ -23,6 +23,14 @@ class Director {
     const g = this.G; if (this.works !== 2 || g.cash < 420000 || g.day > DAYS - 2) return null; const p = g.fixPlan({ k: 'build', type: 'navette' }, g.cash - 200000);
     return !p.err && !p.go() ? { text: p.text, cost: p.cost, at: p.at } : null;
   }
+  // villages satellites, puis lits et commerces tant que les séjours remplissent
+  settle() {
+    const g = this.G; if (this.works !== 2 || g.day % 2 || g.day > DAYS - 3 || g.cash < 700000) return null; const b = g.cash - 250000, V = g.villages(), sat = V.length - 1, go = type => { const p = g.fixPlan({ k: 'build', type }, b); return !p.err && p.cost <= b && !p.go() ? { text: p.text, cost: p.cost, at: p.at } : null; };
+    if (g.cash > 1.2e6 && g.km() > 25 && sat < Math.min(4, Math.floor(g.km() / 30) + 1)) { const d = go('hameau'); if (d) return d; }
+    if (V.some(v => v.beds - v.shops * 400 > 250)) { const d = go('commerces'); if (d) return d; }
+    const full = g.beds() < 500 || (g.occ || 0) > .45 && g.beds() < 500 + g.km() * 60; if (full) { const d = go(g.builds.filter(q => q.type === 'hotel').length <= g.builds.filter(q => q.type === 'residence').length ? 'hotel' : 'residence'); if (d) return d; }
+    return null;
+  }
   // quand l'argent ne manque plus, les remontées les plus empruntées gagnent en vitesse
   faster() {
     const g = this.G; if (this.works || g.day % 2 || g.cash < 1.5e6 || g.day > DAYS - 4) return null;
@@ -37,7 +45,7 @@ class Director {
   work() {
     this.G.autoMax = Math.max(400000, Math.round(this.G.cash * .4)); this.fleet();
     const g = this.G, had = this.ids(), types = new Map(g.lifts.map(l => [l.id, l.type])), zones = g.zones.length; let d = null;
-    if (!g.lifts.length) { for (const b of [g.cash - 80000, g.cash - 25000]) { const p = g.fixPlan({ k: 'sector' }, b); if (!p.err && !p.go()) { d = { text: p.text, cost: p.cost }; break; } } if (!d) return false; } else d = this.shuttle() || this.grow() || this.faster() || g.autoTips(1)[0]; if (!d) return false;
+    if (!g.lifts.length) { for (const b of [g.cash - 80000, g.cash - 25000]) { const p = g.fixPlan({ k: 'sector' }, b); if (!p.err && !p.go()) { d = { text: p.text, cost: p.cost }; break; } } if (!d) return false; } else d = this.shuttle() || this.settle() || this.grow() || this.faster() || g.autoTips(1)[0]; if (!d) return false;
     const neuf = [...g.lifts, ...g.pistes, ...g.builds].filter(o => !had.has(o.id) || types.has(o.id) && types.get(o.id) !== o.type); this.h.built(); const big = d.cost > 0 || neuf.length; if (!big) { this.h.note(d.text); return true; }
     const q = neuf.map(o => o.P ? [o.a, o.b] : o.s ? [o.s[0], o.s[o.s.length >> 1], o.s[o.s.length - 1]] : [o]).flat(); if (!q.length && g.zones.length > zones) q.push(zoneXZ(g.zones[g.zones.length - 1])); if (!q.length && d.at) q.push(d.at);
     const xs = q.map(p => p.x), zs = q.map(p => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); this.steps.push({ day: g.day, text: d.text, cost: d.cost });

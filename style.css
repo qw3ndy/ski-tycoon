@@ -138,3 +138,4 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 [data-a=drive]{display:flex;align-items:center;justify-content:center;gap:9px}
 @media(max-width:760px){#speed button{width:clamp(34px,10vw,40px)}}
 @media(max-width:760px){.money b{min-width:max-content}#top .money span{max-width:22vw}}
+.item.vill{cursor:default}.item.vill button{grid-column:1/-1;justify-self:start;margin-top:6px}

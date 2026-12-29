@@ -45,11 +45,15 @@ const FLAT = { color: '#7b3fc4', name: 'liaison plate', perM: 25, max: .24 }, PA
 const PISTE_M = 32, CANNON_M = 45, WALK_M = 40, WALK_MAX = 500;
 const BUILDS = {
   resto: { name: 'Restaurant d’altitude', cost: 90000, day: 700, seats: 140, text: 'Nourrit les skieurs entre 11 h 30 et 14 h. À poser près d’une gare ou d’une piste.' },
-  parking: { name: 'Parking, 400 places', cost: 45000, day: 120, cars: 400, text: 'Sans place, les visiteurs font demi-tour. Près du village.' },
-  hotel: { name: 'Hôtel, 160 lits', cost: 240000, day: 1700, beds: 160, text: 'Des clients sur place, même par mauvais temps. Près du village.' },
+  parking: { name: 'Parking, 400 places', cost: 45000, day: 120, cars: 400, text: 'Sans place, les visiteurs font demi-tour. Dans un village.' },
+  hameau: { name: 'Village satellite', cost: 450000, day: 2600, beds: 60, text: 'Un nouveau village avec sa chapelle, ses chalets et son arrêt de bus. On y dort, on y part skier, et tu peux l’agrandir. Près de la gare du bas d’une remontée, sur terrain doux.' },
+  hotel: { name: 'Hôtel, 160 lits', cost: 240000, day: 1700, beds: 160, rate: 1, text: 'Des clients sur place, même par mauvais temps. Dans un village.' },
+  residence: { name: 'Résidence, 320 lits', cost: 380000, day: 2300, beds: 320, rate: .65, text: 'Des appartements loués 35 % moins cher que l’hôtel. Dans un village.' },
+  commerces: { name: 'Rue commerçante', cost: 130000, day: 600, text: 'Bars et boutiques : les vacanciers logés à côté y dépensent le soir et reviennent plus volontiers. Dans un village.' },
   navette: { name: 'Gare de navettes', cost: 160000, day: 1800, text: 'Un deuxième départ, loin du village : les skieurs y arrivent en bus et en repartent. À poser près de la gare du bas d’un secteur éloigné.' },
-  ecole: { name: 'École et location de skis', cost: 70000, day: 550, text: 'Vend cours et matériel, rassure les débutants. Au village.' },
+  ecole: { name: 'École et location de skis', cost: 70000, day: 550, text: 'Vend cours et matériel, rassure les débutants. Dans un village.' },
 };
+const VNAMES = ['Les Granges', 'Le Hameau du Lac', 'Les Arêches', 'Plan Soleil', 'La Clairière', 'Les Coches', 'Le Praz', 'Belle Combe'], isGate = b => b.type === 'navette' || b.type === 'hameau';
 const GROOMER = { cost: 70000, night: 450, m: 2600 };
 const WX = {
   soleil: { name: 'Grand soleil', t: 1.5, wind: 12, cloud: .05, snow: 0, dem: 1.15, mood: 6 },
@@ -81,10 +85,12 @@ const GOALS = [
   { t: 'Atteindre 20 km de pistes reliées', ok: g => g.km() >= 20, r: 120000 },
   { t: 'Accueillir 3 000 skieurs en une journée', ok: g => g.last && g.last.visitors >= 3000, r: 200000 },
   { t: 'Porter la réputation à 80', ok: g => g.rep >= 80, r: 250000 },
-  { t: 'Ouvrir une piste freestyle', ok: g => g.pistes.some(p => p.conn && p.park), r: 40000 }];
+  { t: 'Ouvrir une piste freestyle', ok: g => g.pistes.some(p => p.conn && p.park), r: 40000 },
+  { t: 'Fonder un village satellite', ok: g => g.builds.some(b => b.type === 'hameau' && b.hub > 0), r: 100000 },
+  { t: 'Loger 1 000 vacanciers la même nuit', ok: g => g.last && g.guests() >= 1000, r: 200000 }];
 // neige abîmée par personne et par descente, rapportée à la longueur de la piste
 const WEAR = .15;
-const POINTS = { prix: 'Prix du forfait', meteo: 'Météo', ski: 'Descentes', varie: 'Pistes variées', ecole: 'Cours de ski', repas: 'Repas', confort: 'Confort des remontées', attente: 'Attente', foule: 'Foule sur les pistes', neige: 'État de la neige', dur: 'Pistes trop difficiles', panne: 'Pannes', ferme: 'Fermetures' };
+const POINTS = { prix: 'Prix du forfait', meteo: 'Météo', ski: 'Descentes', varie: 'Pistes variées', ecole: 'Cours de ski', repas: 'Repas', confort: 'Confort des remontées', sejour: 'Logés au pied des pistes', attente: 'Attente', foule: 'Foule sur les pistes', neige: 'État de la neige', dur: 'Pistes trop difficiles', panne: 'Pannes', ferme: 'Fermetures' };
 const TALK = {
   attente: 'Trop d’attente aux remontées', cher: 'Le forfait est trop cher', dur: 'Pas de piste à mon niveau', neige: 'Neige abîmée ou trop mince',
   faim: 'Rien pour manger sur les pistes', plein: 'Restaurant complet', foule: 'Trop de monde sur les pistes', ferme: 'Remontées fermées', meteo: 'Mauvais temps', repas: 'Repas trop cher',
@@ -301,8 +307,8 @@ class Game {
         } }); if (p.h0 === p.h1) p.hubs.push({ h: p.h1, d: p.len }); p.hubs.sort((a, b) => a.d - b.d);
     }
     const E = []; for (const l of this.lifts) E.push([l.ha, l.hb]); for (const p of this.pistes) for (let i = 0; i < p.hubs.length; i++) for (let j = i + 1; j < p.hubs.length; j++) { E.push([p.hubs[i].h, p.hubs[j].h]); if (p.flat) E.push([p.hubs[j].h, p.hubs[i].h]); }
-    for (const b of this.builds) { b.hub = -1; let d = 16; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(b, q); if (e < d) { d = e; b.hub = i; } })); }
-    this.builds.forEach(b => { if (b.type === 'navette' && b.hub > 0) H[b.hub].gate = b; });
+    for (const b of this.builds) { b.hub = -1; if (isGate(b)) { let d = b.type === 'hameau' ? 34 : 16; for (const l of this.lifts) { const e = dist(b, l.a); if (e < d) { d = e; b.hub = l.ha; } } continue; } let d = 16; H.forEach((h, i) => h.pos.forEach(q => { const e = dist(b, q); if (e < d) { d = e; b.hub = i; } })); }
+    this.builds.forEach(b => { if (isGate(b) && b.hub > 0) H[b.hub].gate = b; });
     const flood = f => { const S = new Set([0]); H.forEach((h, i) => h.gate && S.add(i)); let c = 1; while (c) { c = 0; for (const e of E) { const [a, b] = f ? e : [e[1], e[0]]; if (S.has(a) && !S.has(b)) { S.add(b); c = 1; } } } return S; };
     const F = this.F = flood(true), R = this.R = flood(false);
     for (const l of this.lifts) { l.up = F.has(l.ha); l.conn = l.up && R.has(l.hb); }
@@ -347,7 +353,7 @@ class Game {
   lure(o) { const U = this.pull; if (o.k === 'l') return U[o.o.hb] || .1; let v = o.o.free || 1; for (const q of o.o.hubs) if (q.d > o.d + 1) v = Math.max(v, .75 * (U[q.h] || 0)); return v; }
   // point de départ de la journée : le village, ou une gare de navettes s'il y a mieux à skier là-bas
   gate() {
-    const G = this.builds.filter(b => b.type === 'navette' && b.hub > 0 && this.hubs[b.hub].out.some(o => o.k === 'l' && !o.o.why)); if (!G.length || !this.pull) return null;
+    const G = this.builds.filter(b => isGate(b) && b.hub > 0 && this.hubs[b.hub].out.some(o => o.k === 'l' && !o.o.why)); if (!G.length || !this.pull) return null;
     const w = i => (this.pull[i] || 0) / (1 + Math.min(...this.hubs[i].out.filter(o => o.k === 'l' && !o.o.why).map(o => this.qmin(o.o))) / 8), W = G.map(b => w(b.hub)), v = 1.3 * (this.hubs[0].out.some(o => o.k === 'l' && !o.o.why) ? w(0) : 0); let r = Math.random() * (v + W.reduce((a, b) => a + b, 0)) - v; if (r <= 0) return null; for (let i = 0; i < G.length; i++) if ((r -= W[i]) <= 0) return G[i]; return null;
   }
   km(open) { return this.pistes.reduce((a, p) => a + (p.conn && !p.flat && (!open || !p.why) ? p.m / 1000 : 0), 0); }
@@ -356,6 +362,19 @@ class Game {
   fair() { const k = this.km(); return 13 + 5.4 * Math.sqrt(k) + this.rep * .13; }
   cars() { return 350 + this.builds.reduce((a, b) => a + (BUILDS[b.type].cars || 0), 0); }
   beds() { return this.builds.reduce((a, b) => a + (BUILDS[b.type].beds || 0), 0); }
+  // villages : celui de départ, puis les satellites ; chaque bâtiment appartient au plus proche
+  villages() {
+    const V = [{ x: 0, z: 95, name: this.name, main: true, hub: 0 }, ...this.builds.filter(b => b.type === 'hameau').map(b => ({ x: b.x, z: b.z, name: b.name, hub: b.hub, b }))].map(v => ({ ...v, beds: 0, shops: 0, all: [] }));
+    for (const b of this.builds) if (b.type !== 'resto' && b.type !== 'navette') { const v = V.reduce((a, c) => dist(c, b) < dist(a, b) ? c : a); v.all.push(b); v.beds += BUILDS[b.type].beds || 0; if (b.type === 'commerces') v.shops++; }
+    return V.map(v => ({ ...v, fill: v.shops ? Math.min(1, v.shops * 400 / Math.max(v.beds, 1)) : 0 }));
+  }
+  // clientèle de séjour : elle grandit avec le domaine, la réputation et les commerces
+  stay() { const B = this.beds(); if (!B) return 0; const V = this.villages(), shop = V.reduce((a, v) => a + v.beds * v.fill, 0) / B, want = 500 + this.km(true) * 75; return Math.min(1, want / B) * (1 + .15 * shop); }
+  guests() { return Math.round(this.beds() * (this.occ || 0)); }
+  // départ d'un vacancier : la remontée de son village si elle tourne, sinon le village principal
+  lodge() {
+    const L = (this.V || (this.V = this.villages())).filter(v => v.beds); let r = Math.random() * L.reduce((a, v) => a + v.beds, 0); const v = L.find(v => (r -= v.beds) <= 0); return v && v.b && v.b.hub > 0 && this.hubs[v.b.hub].out.some(o => o.k === 'l' && !o.o.why) ? v.b : null;
+  }
   // mod : hypothèses pour les conseils (km, couleurs, places ou prix en plus)
   demand(dayOff = 0, mod = {}) {
     const km = this.pistes.some(p => !p.why) ? this.km(true) + (mod.km || 0) : 0, d = this.day + dayOff, w = this.wx[dayOff] || this.wx[0], fair = this.fair();
@@ -364,12 +383,12 @@ class Game {
     const pot = (4300 * (1 - Math.exp(-km / 20)) + 60 * Math.max(0, km - 12)) * (.72 + .09 * kinds) * (.35 + this.rep / 75) * phase(d).f * (weekend(d) ? 1.3 : .95) * (1 + .1 * (this.season - 1));
     const el = (p, f) => Math.min(1.45, Math.pow(f / Math.max(p, 1), 1.75));
     const want = pot * WX[w.am].dem * el(mod.pass || this.pass, fair), wpm = pot * .22 * WX[w.pm].dem * el(this.passPm, fair * .67);
-    const fr = 48 + this.rep * .55, occ = clamp(.62 * phase(d).f * Math.pow(fr / Math.max(this.room, 1), 1.6) * (.5 + this.rep / 100), 0, 1), hotel = Math.round(this.beds() * occ);
+    const fr = 48 + this.rep * .55, occ = clamp(.62 * phase(d).f * Math.pow(fr / Math.max(this.room, 1), 1.6) * (.5 + this.rep / 100) * this.stay(), 0, 1), hotel = Math.round(this.beds() * occ);
     const cars = (this.cars() + (mod.cars || 0)) * 2.4, day = Math.min(want, cars), pm = Math.min(wpm, Math.max(cars * .35, cars - day * .8));
     return { day: Math.round(day), pm: Math.round(pm), hotel, occ, want: Math.round(want + wpm), lost: Math.round(want - day), fair };
   }
   plan(mid) {
-    this.planned = true; const D = this.demand(), n = D.day + D.pm + D.hotel, w = this.aw = Math.max(1, Math.ceil(n / this.maxAgents)); this.arr = []; this.occ = D.occ;
+    this.planned = true; this.V = null; const D = this.demand(), n = D.day + D.pm + D.hotel, w = this.aw = Math.max(1, Math.ceil(n / this.maxAgents)); this.arr = []; this.occ = D.occ;
     const add = (c, a, b, kind) => { for (let i = 0; i < Math.round(c / w); i++) this.arr.push({ t: a + (b - a) * Math.pow((Math.random() + Math.random()) / 2, 1.1), kind }); };
     add(D.day, OPEN - 10, 690, 'day'); add(D.hotel, OPEN, 620, 'hotel'); add(D.pm, 735, 825, 'pm'); if (mid) this.arr = this.arr.filter(a => a.t > this.time || a.t > 600);
     this.arr.sort((a, b) => b.t - a.t); if (D.lost > 40) this.say('parking', D.lost);
@@ -380,7 +399,7 @@ class Game {
     v = Math.min(100 - a.sat, v); a.sat += v; const P = this.today.pts; P[k] = (P[k] || 0) + v * a.w;
   }
   say(k, n) { this.today.talk[k] = (this.today.talk[k] || 0) + n; }
-  newBook() { this.today = { visitors: 0, satS: 0, satN: 0, talk: {}, pts: {}, in: { forfaits: 0, restos: 0, hotels: 0, ecole: 0, primes: 0 }, out: { remontees: 0, entretien: 0, pistes: 0, neige: 0, batiments: 0, personnel: 0, interets: 0 }, works: 0, wait: 0, waitN: 0 }; }
+  newBook() { this.today = { visitors: 0, satS: 0, satN: 0, talk: {}, pts: {}, in: { forfaits: 0, restos: 0, hotels: 0, commerces: 0, ecole: 0, primes: 0 }, out: { remontees: 0, entretien: 0, pistes: 0, neige: 0, batiments: 0, personnel: 0, interets: 0 }, works: 0, wait: 0, waitN: 0 }; }
   earn(k, v) { this.cash += v; this.today.in[k] += v; } pay(k, v) { this.cash -= v; this.today.out[k] += v; }
   // ---------- skieurs ----------
   spawn(kind) {
@@ -389,7 +408,7 @@ class Game {
     this.earn('forfaits', price * w); this.today.visitors += w; const a = { w, sat: 56 }; this.pt(a, 'prix', pr); this.pt(a, 'meteo', W.W.mood);
     if (pr < -5) this.say('cher', w); if (pr > 6) this.say('donne', w); if (W.W.mood > 3) this.say('soleil', w); if (W.W.mood < -6) this.say('meteo', w);
     if (ec && Math.random() < (s ? .25 : .6)) { this.earn('ecole', 17 * w); if (!s) { this.pt(a, 'ecole', 6); this.say('cours', w); } }
-    const at = this.gate(); if (at) at.served += w;
+    const at = kind === 'hotel' ? this.lodge() : this.gate(); if (at) at.served += w; if (kind === 'hotel') this.pt(a, 'sejour', 3);
     this.agents.push({ ...a, s, st: 'hub', hub: at ? at.hub : 0, x: (at ? at.x - 2 : VILLAGE.x) + Math.random() * (at ? 4 : 16) - (at ? 0 : 8), z: (at ? at.z + 1 : VILLAGE.z + 3) + Math.random() * 6, y: 0, hd: 3.14, wait: 0, pause: Math.random() * 6, home: kind === 'pm' ? 985 + Math.random() * 20 : 850 + Math.random() * 150, ate: kind === 'pm', seen: new Set(), runs: 0, ph: Math.random() * 6.28, sp: 2.3 + s * .55 + Math.random() * .5, col: Math.floor(Math.random() * 8), off: Math.random() * 3 - 1.5 });
   }
   leave(a) {
@@ -515,7 +534,8 @@ class Game {
   repStep(sat, n) { return (sat - this.rep) * .16 + Math.min(.4, n / 5000); }
   close() {
     for (const a of this.agents) if (!a.gone) this.leave(a); this.agents = []; this.lifts.forEach(l => l.q = []); this.pistes.forEach(p => p.n = 0); this.builds.forEach(b => b.in = 0);
-    const c = this.costs(); for (const k in c) this.pay(k, c[k]); if (this.beds()) this.earn('hotels', Math.round(this.beds() * (this.occ || 0)) * this.room);
+    const c = this.costs(); for (const k in c) this.pay(k, c[k]); for (const b of this.builds) if (BUILDS[b.type].beds) this.earn('hotels', Math.round(BUILDS[b.type].beds * (this.occ || 0)) * Math.round(this.room * (BUILDS[b.type].rate || .8)));
+    for (const v of this.villages()) if (v.fill) this.earn('commerces', Math.round(v.beds * (this.occ || 0) * v.fill) * 14);
     const t = this.today, sum = o => Object.values(o).reduce((a, b) => a + b, 0), sat = t.satN ? t.satS / t.satN : 0, rec = { day: this.day, season: this.season, visitors: t.visitors, sat, inn: sum(t.in), out: sum(t.out), net: sum(t.in) - sum(t.out), book: { in: { ...t.in }, out: { ...t.out } }, talk: { ...t.talk }, pts: Object.fromEntries(Object.entries(t.pts || {}).map(([k, v]) => [k, +(v / (t.satN || 1)).toFixed(1)])), wait: t.waitN ? t.wait / t.waitN : 0, wx: this.wx[0].am };
     this.last = rec; this.history.push(rec); if (this.history.length > 80) this.history.shift(); this.totals.visitors += t.visitors; this.totals.net += rec.net; this.totals.sat += t.satS; this.totals.satW += t.satN;
     if (t.satN) this.rep = clamp(this.rep + this.repStep(sat, t.visitors), 0, 100); this.goals(); this.onClose && this.onClose(rec);
@@ -581,6 +601,8 @@ class Game {
       const miss = [0, 1, 2, 3].filter(d => !P.some(p => p.diff === d)); prog = [4 - miss.length, 4, 'couleurs']; const how = ['Pente maximale de 22 %. Traverse la montagne en biais, ou pars d’une remontée courte près du village.', 'Entre 22 et 34 % : de larges virages suffisent en général.', 'Entre 34 et 50 % : descends assez droit dans les zones rouges du terrain.', 'Plus de 50 % : pars d’un sommet raide. Si le relief ne suffit pas, le tracé automatique te propose de raidir la montagne.']; miss.forEach(d => add(`Trace une piste ${DIFFS[d].name}`, how[d], { t: 'Tracé automatique', k: 'auto', v: d }));
     } else if (t.includes('réputation')) { prog = [this.rep, 80, 'de réputation']; const s = l ? l.sat : 0; const low = Object.entries((l && l.pts) || {}).filter(([k, v]) => v <= -1 && k !== 'meteo').sort((a, b) => a[1] - b[1]).slice(0, 3).map(([k, v]) => `${POINTS[k].toLowerCase()} −${f(-v)}`);
       add(s > 80 ? 'Continue comme ça' : `Gagne ${Math.max(1, Math.ceil(80 - s))} points de satisfaction`, s > 80 ? 'Chaque bonne journée rapproche ta réputation de ta satisfaction.' : `Chaque soir, la réputation se rapproche de la satisfaction du jour : ${f(s)} % la dernière fois. ${low.length ? `Ce qui te coûte le plus de points : ${low.join(', ')}. ` : ''}Le détail est dans Clients.`, null); this.satTips().slice(0, 3).forEach(x => out.push(x)); }
+    else if (t.includes('satellite')) add('Choisis un vallon éloigné', this.cash < BUILDS.hameau.cost ? `Il coûte ${f(BUILDS.hameau.cost)} €. Mets de côté.` : 'Il se pose près de la gare du bas d’une remontée, à plus de 900 m du village, sur un terrain doux. S’il est trop pentu, aplanis-le.', { t: 'Placer le village', k: 'build', v: 'hameau' });
+    else if (t.includes('vacanciers')) { prog = [this.guests(), 1000, 'vacanciers la nuit dernière']; add('Ajoute des lits', `Tu en as ${f(this.beds())}. Une résidence en apporte 320 d’un coup.`, { t: 'Placer une résidence', k: 'build', v: 'residence' }); if (this.beds() > 800) add('Fais baisser le prix de la nuit', `À ${this.room} €, ${Math.round((this.occ || 0) * 100)} % des lits sont occupés. Des commerces et plus de pistes attirent aussi les séjours.`, { t: 'Ouvrir Gestion', k: 'tab', v: 'coin' }); }
     else if (t.includes('freestyle')) add('Trace ou transforme une piste', 'Il faut au moins 550 m et une pente régulière. Tu peux aussi ouvrir une piste existante et toucher « Ajouter bosses et sauts ».', { t: 'Tracer', k: 'park' });
     return { goal: t, prize: g.r, prog, tips: out.slice(0, 4) };
   }
@@ -615,10 +637,20 @@ class Game {
     const ok = q => !this.checkBuild(type, q.x, q.z);
     if (type === 'resto') { const R = this.builds.filter(b => b.type === 'resto'), ls = this.lifts.filter(l => l.conn).sort((a, b) => (b.rides || b.rides0) - (a.rides || a.rides0)); for (const far of [45, 20]) for (const l of ls) if (!R.some(b => dist(b, l.b) < far)) for (const r of [8, 10, 12, 14]) for (let k = 0; k < 16; k++) { const q = { x: +(l.b.x + r * Math.cos(k * .393)).toFixed(1), z: +(l.b.z + r * Math.sin(k * .393)).toFixed(1), near: l.name }; if (ok(q)) return q; } return null; }
     if (type === 'navette') { // là où plusieurs remontées tournent à vide, en partant du bas
-      const old = this.lifts.filter(l => this.stamp() - l.built > 1500), avg = old.reduce((a, l) => a + l.rides0, 0) / (old.length || 1), E = old.filter(l => l.conn && l.rides0 < avg * .3 && !this.builds.some(b => b.type === 'navette' && dist(b, l.a) < 115)), S = E.map(l => ({ l, n: E.filter(m => dist(m.a, l.a) < 120).length - l.a.y / 40 })).sort((a, b) => b.n - a.n);
+      const old = this.lifts.filter(l => this.stamp() - l.built > 1500), avg = old.reduce((a, l) => a + l.rides0, 0) / (old.length || 1), E = old.filter(l => l.conn && l.rides0 < avg * .3 && !this.builds.some(b => isGate(b) && dist(b, l.a) < 115)), S = E.map(l => ({ l, n: E.filter(m => dist(m.a, l.a) < 120).length - l.a.y / 40 })).sort((a, b) => b.n - a.n);
       for (const { l } of S.slice(0, 12)) for (const r of [9, 11, 13]) for (let k = 0; k < 16; k++) { const q = { x: +(l.a.x + r * Math.cos(k * .393)).toFixed(1), z: +(l.a.z + r * Math.sin(k * .393)).toFixed(1), near: l.name }; if (ok(q)) return q; } return null;
     }
-    let best = null, bd = 1e9; for (let x = -75; x <= 75; x += 5) for (let z = 50; z <= 122; z += 4) { const d = Math.hypot(x * .6, z - 100); if (d < bd && ok({ x, z })) { bd = d; best = { x, z }; } } return best;
+    // village satellite : autour des départs déjà fréquentés, puis des autres gares basses
+    if (type === 'hameau') {
+      const L = this.lifts.filter(l => l.conn).map(l => ({ l, v: (this.builds.some(b => b.type === 'navette' && dist(b, l.a) < 20) ? 4 : 0) - l.a.y / 25 + Math.min(3, l.rides0 / 500) })).sort((a, b) => b.v - a.v);
+      for (const { l } of L.slice(0, 30)) for (const r of [19, 23, 27, 31]) for (let k = 0; k < 20; k++) { const q = { x: +(l.a.x + r * Math.cos(k * .314)).toFixed(1), z: +(l.a.z + r * Math.sin(k * .314)).toFixed(1), near: l.name }; if (ok(q)) return q; } return null;
+    }
+    // le reste se pose dans le village qui en a le plus besoin
+    const V = this.villages().filter(v => !v.b || v.b.hub > 0), need = v => type === 'commerces' ? -(v.beds - v.shops * 400) : type === 'hotel' || type === 'residence' ? v.beds - (v.main ? 0 : 300) : v.main ? 0 : 1; if (type === 'ecole' || type === 'parking') V.length = 1;
+    for (const v of V.sort((a, b) => need(a) - need(b))) {
+      if (v.main) { let best = null, bd = 1e9; for (let x = -75; x <= 75; x += 5) for (let z = 50; z <= 122; z += 4) { const d = Math.hypot(x * .6, z - 100); if (d < bd && ok({ x, z })) { bd = d; best = { x, z, near: V.length > 1 ? v.name : '' }; } } if (best) return best; }
+      else for (const r of [22, 26, 30, 35, 40, 46]) for (let k = 0; k < 24; k++) { const q = { x: +(v.x + r * Math.cos(k * .262)).toFixed(1), z: +(v.z + r * Math.sin(k * .262)).toFixed(1), near: v.name }; if (ok(q)) return q; }
+    } return null;
   }
   // meilleure nouvelle piste depuis les remontées existantes, assez différente des pistes déjà là
   runFor(want, only, budget) {
@@ -694,12 +726,16 @@ class Game {
   }
   checkBuild(type, x, z) {
     const T = this.T, near = Math.hypot(x * .5, z - 95); if (!T.inside(x, z, 6)) return OUT; if (T.slope(x, z) > .42) return 'Terrain trop pentu';
-    if ((type === 'parking' || type === 'hotel') && near > 75) return 'Trop loin du village'; if (type === 'ecole' && near > 45) return 'Doit être au village'; if (z > 90 && Math.abs(x) < 21 && z < 116) return 'Emplacement déjà occupé';
-    if (this.builds.some(b => dist(b, { x, z }) < 9.5)) return 'Emplacement déjà occupé'; if (dist({ x, z }, VILLAGE) < 7) return 'Laisse libre le front de neige'; if (this.pistes.some(p => p.s.some(s => dist(s, { x, z }) < 5))) return 'Trop près d’une piste'; if (this.lifts.some(l => dist(l.a, { x, z }) < 6 || dist(l.b, { x, z }) < 6)) return 'Trop près d’une gare';
-    if (type === 'navette') { if (T.slope(x, z) > .26) return 'Terrain trop pentu pour les bus'; if (dist({ x, z }, VILLAGE) < 70) return 'Trop près du village : les skieurs y vont à pied'; if (this.builds.some(b => b.type === 'navette' && dist(b, { x, z }) < 120)) return 'Trop près d’une autre gare de navettes'; if (!this.lifts.some(l => dist(l.a, { x, z }) < 15)) return 'Rapproche-toi de la gare du bas d’une remontée'; }
+    if (['parking', 'hotel', 'residence', 'commerces', 'ecole'].includes(type) && near > (type === 'ecole' ? 45 : 75) && !this.builds.some(b => b.type === 'hameau' && dist(b, { x, z }) < 48)) return 'Trop loin d’un village'; if (z > 90 && Math.abs(x) < 21 && z < 116) return 'Emplacement déjà occupé';
+    if (this.builds.some(b => dist(b, { x, z }) < (type === 'hameau' || b.type === 'hameau' ? 21 : 9.5 + 3 * [type, b.type].filter(t => t === 'residence' || t === 'commerces').length) && !(type === 'hameau' && b.type === 'navette'))) return 'Emplacement déjà occupé'; if (dist({ x, z }, VILLAGE) < 7) return 'Laisse libre le front de neige'; if (this.pistes.some(p => p.s.some(s => dist(s, { x, z }) < 5))) return 'Trop près d’une piste'; if (this.lifts.some(l => dist(l.a, { x, z }) < 6 || dist(l.b, { x, z }) < 6)) return 'Trop près d’une gare';
+    if (type === 'hameau') {
+      for (let k = 0; k < 8; k++) if (T.slope(x + 10 * Math.cos(k * .785), z + 10 * Math.sin(k * .785)) > .36) return 'Terrain trop pentu pour un village'; if (dist({ x, z }, VILLAGE) < 70) return 'Trop près du village principal'; if (this.builds.some(b => b.type === 'hameau' && dist(b, { x, z }) < 110)) return 'Trop près d’un autre village';
+      if (this.pistes.some(p => p.s.some(s => dist(s, { x, z }) < 17)) || this.lifts.some(l => l.P.some(p => dist(p, { x, z }) < 16))) return 'Laisse de la place : piste ou remontée trop proche'; if (!this.lifts.some(l => dist(l.a, { x, z }) < 33)) return 'Rapproche-toi de la gare du bas d’une remontée';
+    }
+    if (type === 'navette') { if (T.slope(x, z) > .26) return 'Terrain trop pentu pour les bus'; if (dist({ x, z }, VILLAGE) < 70) return 'Trop près du village : les skieurs y vont à pied'; if (this.builds.some(b => isGate(b) && dist(b, { x, z }) < 120)) return 'Trop près d’une autre gare de navettes'; if (!this.lifts.some(l => dist(l.a, { x, z }) < 15)) return 'Rapproche-toi de la gare du bas d’une remontée'; }
     if (type === 'resto' && !this.hubs.some(h => h.pos.some(q => dist(q, { x, z }) < 16))) return 'Rapproche-toi d’une gare ou d’un départ de piste'; return '';
   }
-  addBuild(type, x, z, o = {}) { if (!o.free) { const err = this.checkBuild(type, x, z); if (err) return { err }; if (BUILDS[type].cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(BUILDS[type].cost); } const b = { id: this.uid++, type, x, z, name: BUILDS[type].name.split(',')[0], cost: BUILDS[type].cost, built: this.stamp(), served: 0, served0: 0, ...o, y: this.T.h(x, z), in: 0 }; delete b.free; this.builds.push(b); if (!o.free) { this.graph(); this.goals(); } return b; }
+  addBuild(type, x, z, o = {}) { if (!o.free) { const err = this.checkBuild(type, x, z); if (err) return { err }; if (BUILDS[type].cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(BUILDS[type].cost); if (type === 'hameau') for (const n of this.builds.filter(b => b.type === 'navette' && dist(b, { x, z }) < 45)) { this.spend(-this.refund(n)); this.builds = this.builds.filter(b => b !== n); } } const b = { id: this.uid++, type, x, z, name: type === 'hameau' ? this.fresh(VNAMES, this.builds) : BUILDS[type].name.split(',')[0], cost: BUILDS[type].cost, built: this.stamp(), served: 0, served0: 0, ...o, y: this.T.h(x, z), in: 0 }; delete b.free; this.builds.push(b); if (!o.free) { this.graph(); this.goals(); } return b; }
   // transforme une piste existante en piste freestyle
   parkOffer(p) { if (!p.s || p.flat || p.park) return null; const e = evalPiste(this.T, p.pts, true); return e.err ? { err: e.err } : { cost: Math.max(0, e.cost - p.cost), full: e.cost }; }
   makePark(p) { const o = this.parkOffer(p); if (!o || o.err) return (o && o.err) || 'Impossible'; if (o.cost > this.cash) return 'Budget insuffisant'; this.spend(o.cost); p.park = true; p.cost = o.full; this.status(); this.route(); this.goals(); this.version++; return ''; }
@@ -838,7 +874,7 @@ class Game {
       history: arr(r.history, 80).filter(obj).map(rec), last: obj(r.last) ? rec(r.last) : null, totals: { visitors: num(t.visitors, 0, 1e9, 0), net: num(t.net, -1e10, 1e10, 0), sat: num(t.sat, 0, 1e12, 0), satW: num(t.satW, 0, 1e10, 0) }, wx: arr(r.wx, 6).filter(obj).map(w => ({ am: wid(w.am), pm: wid(w.pm), t: num(w.t, -40, 30, -3), w: num(w.w, .2, 3, 1) })), seasonEnd: r.seasonEnd === true, broke: r.broke === true,
       lifts: arr(r.lifts, 80).filter(l => obj(l) && Object.hasOwn(LIFTS, l.type) && Array.isArray(l.a) && Array.isArray(l.b)).map(l => ({ ...base(l), type: l.type, name: str(l.name, LIFTS[l.type].name), wear: num(l.wear, 0, 1, 0), care: l.care === true, rides0: int(l.rides0, 0, 1e7, 0), link: l.link === true, a: l.a.slice(0, 2).map(xy), b: l.b.slice(0, 2).map(xy) })).filter(l => l.a.length === 2 && l.b.length === 2 && Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) > 5 && own({ x: l.a[0], z: l.a[1] }) && own({ x: l.b[0], z: l.b[1] })),
       pistes: arr(r.pistes, 150).filter(obj).map(p => ({ ...base(p), name: str(p.name, 'Piste'), art: num(p.art, 0, 300, 0), q: num(p.q, 0, 1, 1), cannons: p.cannons === true, aval: p.aval === true, runs0: int(p.runs0, 0, 1e7, 0), total: int(p.total, 0, 1e9, int(p.runs0, 0, 1e7, 0)), link: p.link === true, flat: p.flat === true, park: p.park === true && p.flat !== true, pts: arr(p.pts, 80).filter(obj).map(q => ({ x: xy(q.x), z: xy(q.z) })).filter((q, i, a) => !i || dist(q, a[i - 1]) > .5) })).filter(p => p.pts.length > 1 && p.pts.every(own)),
-      builds: arr(r.builds, 100).filter(b => obj(b) && Object.hasOwn(BUILDS, b.type)).map(b => ({ type: b.type, x: xy(b.x), z: xy(b.z), name: str(b.name, 'Bâtiment'), built: num(b.built, 0, 1e9, 0) })).filter(own) };
+      builds: arr(r.builds, 250).filter(b => obj(b) && Object.hasOwn(BUILDS, b.type)).map(b => ({ type: b.type, x: xy(b.x), z: xy(b.z), name: str(b.name, 'Bâtiment'), built: num(b.built, 0, 1e9, 0) })).filter(own) };
     return s;
   }
   load(s) {

@@ -140,6 +140,7 @@ class World {
     this.clear(this.tags); this.tagT = 0; const W = o => o.why ? ` · ${o.why.toLowerCase()}` : '';
     for (const l of G.lifts) { const [lo, hi] = G.alts(l), c = l.why ? '#6b7280' : '#14252f'; this.tag(`${l.name} · ${metres(hi)}${W(l)}`, c, l.b.x, l.b.y + 6.5, l.b.z, l); this.tag(metres(lo), c, l.a.x, l.a.y + 5, l.a.z, l, this.tags, 3); }
     for (const p of G.pistes) { const s = p.s[Math.floor(p.s.length * .42)]; this.tag(p.name + W(p), p.why ? '#6b7280' : pcol(p), s.x, s.y + 2.5, s.z, p, this.tags, 2); }
+    for (const b of G.builds) if (b.type === 'hameau') this.tag(b.name, '#7a4b2c', b.x, b.y + 13, b.z, b);
     for (const b of G.builds) if (b.type === 'resto' && b.hub < 0) this.tag('Restaurant isolé', '#6b7280', b.x, b.y + 7, b.z, b);
   }
   // ---------- aperçu de construction ----------
@@ -152,7 +153,7 @@ class World {
   ghostPiste(pts, e, snap, flat) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e && e.s.length > 1) this.ghost.add(this.strip(e.s, flat ? 5 : 3.4, p => p.up ? '#ffb300' : flat ? FLAT.color : DIFFS[DIFFS.findIndex(d => p.g <= d.max)].color)); pts.forEach(p => this.dot(p, '#fff')); if (snap) this.ring(snap, 4, '#ffcf33'); }
   ghostLift(e, a, snap) { this.clear(this.ghost); this.ring(VILLAGE, VILLAGE.r, '#1c9a55'); if (e) { const c = e.err ? '#e0342b' : '#14252f', K = []; e.P.forEach((p, i) => { K.push([cyl(.25, .35, p.y - p.gy, 7), c, p.x, (p.y + p.gy) / 2, p.z]); if (i) { const q = e.P[i - 1], L = p.d - q.d, b = box(.4, .3, L); b.rotateX(-Math.asin((p.y - q.y) / L)); K.push([b, c, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, Math.atan2(p.x - q.x, p.z - q.z)]); } }); this.ghost.add(new T3.Mesh(merged(K), this.mat)); this.dot(e.a, c, 1.5); this.dot(e.b, c, 1.5); const alt = q => metres(this.T.alt(this.T.h(q.x, q.z))); this.tag('Bas · ' + alt(e.a), c, e.a.x, e.a.y + 4, e.a.z, null, this.ghost); this.tag('Haut · ' + alt(e.b), c, e.b.x, e.b.y + 4, e.b.z, null, this.ghost); } else if (a) this.dot(a, '#14252f', 1.5); if (snap) this.ring(snap, 4, '#ffcf33'); }
   ghostEarth(p, r, ok) { this.clear(this.ghost); if (p) { this.ring(p, r, ok ? '#ffcf33' : '#e0342b'); this.ring(p, r * .4, ok ? '#ffcf33' : '#e0342b'); } }
-  ghostBuild(p, ok) { this.clear(this.ghost); if (p) { this.ring(p, 5, ok ? '#1c9a55' : '#e0342b'); this.dot(p, ok ? '#1c9a55' : '#e0342b', 1.4); } }
+  ghostBuild(p, ok, r = 5) { this.clear(this.ghost); if (p) { this.ring(p, r, ok ? '#1c9a55' : '#e0342b'); this.dot(p, ok ? '#1c9a55' : '#e0342b', 1.4); } }
   ghostLink(w, from) {
     if (!w) { this.clear(this.ghost); if (from) this.ring(from, 4, '#ffcf33'); return; } if (w.kind === 'lift') return this.ghostLift(w.e, w.a, null);
     this.ghostPiste([w.pts[0], w.pts[w.pts.length - 1]], w.e, null, w.flat); if (w.grade) this.ghost.add(this.strip(w.e.s, 15, () => '#ffcf33', .3));
@@ -195,6 +196,6 @@ class World {
   hit(px, py, G) {
     let best = null, bd = this.small ? 26 : 18; const t = (o, x, y, z, bonus = 0) => { const s = this.screen(x, y, z); if (!s) return; const d = Math.hypot(s.x - px, s.y - py) - bonus; if (d < bd) { bd = d; best = o; } };
     if (this.tagsOn) for (const s of this.tags.children) { if (!s.visible) continue; const q = this.screen(s.position.x, s.position.y, s.position.z); const h = s.scale.y / (2 * Math.tan(this.cam.fov * Math.PI / 360)) * innerHeight, w = h * s.scale.x / s.scale.y; if (q && Math.abs(q.x - px) < w / 2 && py < q.y + 3 && py > q.y - h - 3) return s.ref; }
-    for (const b of G.builds) t(b, b.x, b.y + 2, b.z, 14); for (const l of G.lifts) { t(l, l.a.x, l.a.y + 2, l.a.z, 10); t(l, l.b.x, l.b.y + 2, l.b.z, 10); for (let d = 0; d < l.len; d += 3) { const q = along(l.P, d); t(l, q.x, q.y, q.z); } } for (const p of G.pistes) for (const s of p.s) t(p, s.x, s.y, s.z); return best;
+    for (const b of G.builds) t(b, b.x, b.y + 2, b.z, b.type === 'hameau' ? 30 : 14); for (const l of G.lifts) { t(l, l.a.x, l.a.y + 2, l.a.z, 10); t(l, l.b.x, l.b.y + 2, l.b.z, 10); for (let d = 0; d < l.len; d += 3) { const q = along(l.P, d); t(l, q.x, q.y, q.z); } } for (const p of G.pistes) for (const s of p.s) t(p, s.x, s.y, s.z); return best;
   }
 }
