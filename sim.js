@@ -597,14 +597,14 @@ class Game {
     return best;
   }
   // chaque soir : applique au plus trois conseils, dans la limite fixée par le joueur
-  autoTips() {
+  autoTips(count = 3) {
     const did = [], now = this.season * 100 + this.day, poor = this.last && this.last.net < 0, safe = ['pass', 'meal', 'serv', 'prop', 'open', 'groom'], fair = Math.round(this.fair()); this.tipLog = this.tipLog || {}; let left = this.autoMax; if (!this.autoTip) return did;
     if (this.autoPass && this.pass === this.autoPass && fair > this.pass + 1) { this.pass = this.autoPass = clamp(fair, 10, 90); did.push({ text: `Forfait remonté à ${fair} €`, cost: 0 }); }
-    for (let n = 0; n < 3; n++) {
+    for (let n = 0; n < count; n++) {
       const keep = 40000 + Object.values(this.costs()).reduce((a, b) => a + b, 0), max = Math.min(left, this.cash - keep), g = this.goalTips(), T = [...(g ? g.tips : []).filter(t => t.act && t.act.k === 'prop'), ...this.satTips().filter(t => t.w > .15), ...(g ? g.tips : [])]; let ok = false;
       for (const t of T) {
         const x = this.fixOf(t.act); if (!x || t.act.manual || now - (this.tipLog[t.title] || 0) < (x.k === 'prop' ? 1 : 3) && !(x.k === 'prop' && n) || (poor && !safe.includes(x.k))) continue; this.tipLog[t.title] = now;
-        const p = this.fixPlan(x, max); if (p.err || (p.cost > 0 && p.cost > max)) { if (!p.err) delete this.tipLog[t.title]; continue; } const c = this.cash, e = p.go(); if (e) continue; if (x.k === 'pass') this.autoPass = x.v; left -= p.cost; did.push({ text: p.text, cost: p.cost }); ok = true; break;
+        const p = this.fixPlan(x, max); if (p.err || (p.cost > 0 && p.cost > max)) { if (!p.err) delete this.tipLog[t.title]; continue; } const c = this.cash, e = p.go(); if (e) continue; if (x.k === 'pass') this.autoPass = x.v; left -= p.cost; did.push({ text: p.text, cost: p.cost, at: p.at }); ok = true; break;
       } if (!ok) break;
     }
     if (did.length) this.autoLog = [...did.map(d => ({ ...d, day: this.day })).reverse(), ...(this.autoLog || [])].slice(0, 6); return did;

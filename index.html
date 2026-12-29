@@ -6,7 +6,7 @@
 <title>Ma station de ski</title>
 <meta name="claude:search" content="Jeu de simulation et de gestion d’une station de ski en 3D, dans l’esprit d’un tycoon. On choisit son massif, on trace les pistes, on installe téléskis, télésièges et télécabines, on fixe le prix des forfaits et on compose avec la météo, la neige et les avalanches. Montagne enneigée en 3D avec skieurs animés, panneaux blancs et accents rouges.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=f3da57ee">
+<link rel="stylesheet" href="style.css?v=b82d75d4">
 </head>
 <body>
 <canvas id="view" aria-label="Vue 3D de la station"></canvas>
@@ -31,6 +31,7 @@
   <label for="sname">Nom de la station</label>
   <input id="sname" maxlength="28" value="Val Blanc" autocomplete="off">
   <div class="row"><button id="start" class="go">Créer la station</button><button id="reroll">Autre relief</button></div>
+  <button id="watch" class="wide">Regarder une saison en automatique</button>
   <button id="import" class="wide">Importer une station</button>
   <button id="resume" class="wide" hidden></button>
   <p id="keep" class="note" hidden>Créer une nouvelle station remplacera cette partie.</p>
@@ -53,14 +54,26 @@
   <div id="camb" role="group" aria-label="Caméra"></div>
   <nav id="bar"></nav>
 </div>
+<section id="demo" hidden aria-label="Mode spectateur">
+  <p id="dn" aria-live="polite"></p>
+  <div id="dcap"><strong id="dt"></strong><span id="dx"></span></div>
+  <div id="dprog"><i id="dbar"></i></div>
+  <div id="dctl">
+    <button class="go" data-d="pause">Pause</button>
+    <div class="seg" role="group" aria-label="Rythme"><button data-pace="court">Rapide</button><button data-pace="normal">Normal</button><button data-pace="long">Détaillé</button></div>
+    <button data-d="take">Prendre les commandes</button>
+    <button data-d="quit">Quitter</button>
+  </div>
+</section>
 <button id="unride" hidden>Quitter la caméra embarquée</button>
 <div id="modal" hidden><div id="mbox" role="dialog" aria-modal="true"></div></div>
 
 <script src="three.min.js?v=ccabb6c3"></script>
 <script src="relief.js?v=7d83a2ef"></script>
-<script src="sim.js?v=d597f804"></script>
-<script src="world.js?v=dd94f76c"></script>
+<script src="sim.js?v=ae117652"></script>
+<script src="world.js?v=adfa4e55"></script>
 <script src="skiers.js?v=2126e731"></script>
-<script src="ui.js?v=768e283e"></script>
+<script src="demo.js?v=8dce040c"></script>
+<script src="ui.js?v=c9d69fb9"></script>
 </body>
 </html>

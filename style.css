@@ -98,6 +98,15 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #mbox{position:relative;background:var(--snow);border-radius:16px;padding:24px;width:min(440px,100%);max-height:100%;overflow:auto}
 #mbox h2{font-size:34px;margin-bottom:10px;padding-right:30px}
 #mbox .big{font:700 44px/1.1 var(--head)}#mbox ul{padding-left:20px;margin:8px 0}#mbox li{margin:4px 0}
+/* mode spectateur */
+.demo #bar,.demo #camb,.demo #goal,.demo #toasts,.demo #panel,.demo #speed{display:none}.demo #wxbtn{pointer-events:none}
+#demo{position:fixed;left:0;right:0;bottom:12px;margin:auto;width:min(680px,calc(100% - 20px));background:var(--ink);color:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 8px 30px #0b183866}
+#dcap{display:grid;gap:2px;min-height:3.4em;align-content:center}#dt{font:600 24px/1.1 var(--head)}#dx{color:#cdd8e8;line-height:1.35}
+#dn{position:absolute;bottom:calc(100% + 8px);left:0;right:0;margin:auto;width:fit-content;max-width:100%;background:var(--snow);color:var(--ink);border-radius:10px;padding:8px 14px;font-size:15px;box-shadow:0 4px 14px #0b183833}#dn:empty{display:none}#dn[data-k=ok]{background:var(--ok);color:#fff}#dn[data-k=bad]{background:var(--red);color:#fff}
+#dprog{height:6px;border-radius:3px;background:#2c3e5b;margin:10px 0 12px;overflow:hidden}#dbar{display:block;height:100%;width:0;background:var(--sun)}
+#dctl{display:flex;gap:8px;flex-wrap:wrap}#dctl button{background:#2c3e5b;color:#fff;padding:0 12px}#dctl button.go{background:var(--red);min-width:104px}#dctl .seg{display:flex;gap:2px;flex:1 1 auto;background:#2c3e5b;border-radius:8px}#dctl .seg button{flex:1}#dctl .seg [aria-pressed=true]{background:#fff;color:var(--ink)}
+@media(max-width:760px){#demo{bottom:6px;width:calc(100% - 12px);padding:10px 12px}#dt{font-size:20px}#dx{font-size:15px}#dprog{margin:6px 0 8px}#dctl{gap:6px}#dctl button{font-size:15px;padding:0 9px}#dctl [data-d=take]{order:1;flex:1 1 180px;white-space:nowrap}#dctl .seg{order:2;flex:1 1 200px}#dctl [data-d=quit]{order:3}}
+#mbox h3{font-size:18px;margin:14px 0 4px}.steps{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:4px 0;font-size:15px;line-height:1.3}.steps dt{color:var(--soft);white-space:nowrap}.steps dd{margin:0}
 @media(max-width:1000px){.opt{display:none!important}#top>div:not(#speed),#wxbtn{padding:3px 10px}}
 @media(max-width:760px){
   #top{display:grid;grid-template-columns:auto auto auto auto;left:6px;right:6px;top:6px;width:auto;max-width:none}

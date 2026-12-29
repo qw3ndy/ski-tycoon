@@ -31,7 +31,7 @@ class World {
     this.stat = new T3.Group(); this.net = new T3.Group(); this.ghost = new T3.Group(); this.tags = new T3.Group(); this.scene.add(this.stat, this.net, this.ghost, this.tags);
     this.view = { x: 0, z: 30, y: 10, dist: 190, yaw: 0, pitch: .5 }; this.goal = { ...this.view }; this.tagsOn = true; this.movers = []; this.initSkiers(); this.initSnow(); this.resize();
   }
-  resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 56 : 42; this.cam.updateProjectionMatrix(); }
+  resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 56 : 42; const k = this.raise ? w < h ? .15 : .07 : 0; if (k) this.cam.setViewOffset(w, h, 0, h * k, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); }
   // matériau d'une parcelle : neige + calque des pistes + carte des pentes
   groundMat(map, c) {
     const mat = new T3.MeshLambertMaterial({ vertexColors: true }), U = { uMap: { value: map }, uC: { value: new T3.Vector2(c.x, c.z) }, ...this.uni }; mat.onBeforeCompile = s => {
@@ -238,7 +238,7 @@ class World {
     const now = this.clock = (this.clock || 0) + dt, T = this.T; if (!T) return; const tm = G ? G.time : 600, w = G ? G.weather() : { id: 'soleil', W: WX.soleil, wind: 10, cloud: .1, temp: -3 };
     if (G) { this.paintSnow(G.depth); this.vehicles(G, run); this.people(G); this.nightWork(G, dt * run); } else { this.noPeople(); this.gr.count = this.gl.count = 0; this.cs.visible = false; }
     this.light(tm, w, dt); this.camera(dt, G); const u = this.fl.material.uniforms, fall = w.W.snow ? 1 : 0, rain = w.id === 'pluie' && w.temp > 1 ? 1 : 0; u.t.value = now; u.w.value += (w.wind * .22 - u.w.value) * .01; u.c.value.copy(this.cam.position); u.rain.value = rain; u.o.value += (fall * (rain ? .4 : .85) - u.o.value) * Math.min(1, dt * 1.5); this.fl.visible = u.o.value > .02;
-    this.tags.visible = this.tagsOn && !this.ride; this.sky.position.copy(this.cam.position); this.r.render(this.scene, this.cam);
+    this.tags.visible = this.tagsOn && !this.ride && !this.bare; this.sky.position.copy(this.cam.position); this.r.render(this.scene, this.cam);
   }
   light(t, w, dt) {
     const h = t / 60, a = (h - 6) / 12.2 * Math.PI, el = Math.sin(a), day = smooth(-.12, .16, el), gold = smooth(.42, .05, el) * day, c = w.cloud, q = Math.min(1, dt * 2);
@@ -252,7 +252,7 @@ class World {
   camera(dt, G) {
     if (this.ride) { const r = this.ride, L = r.o.len; r.d += dt * r.v; if (r.d >= L - 1 || !G || !(r.o.s ? G.pistes : G.lifts).includes(r.o)) { this.ride = null; this.onRide && this.onRide(false); return; }
       const P = r.o.s || r.o.P, a = along(P, r.d), b = along(P, Math.min(L, r.d + 9)), pi = !!r.o.s, y = pi ? this.T.h(a.x, a.z) + 2.6 + (r.o.park ? parkY(r.o, r.d).y : 0) : a.y - .6, lat = pi ? Math.sin(r.d * .22) * 1.6 : 0, hd = Math.atan2(b.x - a.x, b.z - a.z), p = V(a.x + Math.cos(hd) * lat, y, a.z - Math.sin(hd) * lat), k = 1 - Math.exp(-dt * 6); if (!r.p) { r.p = p.clone(); r.l = V(b.x, b.y + 1.6, b.z); } r.p.lerp(p, k); r.l.lerp(V(b.x, (pi ? this.T.h(b.x, b.z) + 1.5 : b.y - 1), b.z), k * .7); r.p.y = Math.max(r.p.y, this.T.h(r.p.x, r.p.z) + 1.4); this.cam.position.copy(r.p); this.cam.up.set(pi ? Math.cos(r.d * .22) * .06 : 0, 1, 0); this.cam.lookAt(r.l); this.cam.up.set(0, 1, 0); this.view.x = a.x; this.view.z = a.z; return; }
-    const g = this.goal, v = this.view, k = 1 - Math.exp(-dt * 9); const B = this.box; g.x = clamp(g.x, B[0], B[1]); g.z = clamp(g.z, B[2], B[3]); g.dist = clamp(g.dist, 22, B[1] - B[0] > 270 || B[2] < -HALF || this.wide ? 620 : 420); g.pitch = clamp(g.pitch, .12, 1.45); g.y = this.T.h(g.x, g.z); for (const q in g) v[q] += (g[q] - v[q]) * k;
+    const g = this.goal, v = this.view, k = 1 - Math.exp(-dt * (this.soft || 9)); const B = this.box; g.x = clamp(g.x, B[0], B[1]); g.z = clamp(g.z, B[2], B[3]); g.dist = clamp(g.dist, 22, B[1] - B[0] > 270 || B[2] < -HALF || this.wide ? 620 : 420); g.pitch = clamp(g.pitch, .12, 1.45); g.y = this.T.h(g.x, g.z); for (const q in g) v[q] += (g[q] - v[q]) * k;
     const c = Math.cos(v.pitch) * v.dist, x = v.x + Math.sin(v.yaw) * c, z = v.z + Math.cos(v.yaw) * c, gy = this.T.h(x, z); this.cam.position.set(x, Math.max(v.y + Math.sin(v.pitch) * v.dist, gy + 4), z); this.cam.lookAt(v.x, v.y, v.z);
   }
   startRide(o) { this.ride = { o, d: 0, v: o.s ? 13 : 7 }; this.onRide && this.onRide(true); }
