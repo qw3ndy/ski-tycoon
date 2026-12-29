@@ -62,7 +62,7 @@
   const L = {
     cash: () => eur(G.cash), name: () => G.name, on: () => n0(G.agents.reduce((a, b) => a + b.w, 0)), rep: () => Math.round(G.rep) + ' / 100',
     sat: () => { const a = G.agents; if (a.length) { let s = 0, w = 0; for (const x of a) { s += clamp(x.sat, 0, 100) * x.w; w += x.w; } return Math.round(s / w) + ' %'; } return G.last && G.last.visitors ? Math.round(G.last.sat) + ' %' : '–'; },
-    temp: () => (Math.round(G.weather().temp) || 0).toLocaleString('fr-FR') + ' °C', wind: () => 'vent ' + Math.round(G.weather().wind) + ' km/h',
+    temp: () => (Math.round(G.weather().temp) || 0).toLocaleString('fr-FR') + ' °C', wind: () => (innerWidth > 760 ? 'vent ' : '') + Math.round(G.weather().wind) + ' km/h',
     clock: () => `${Math.floor(G.time / 60)} h ${String(Math.floor(G.time % 60 / 10) * 10).padStart(2, '0')}`, day: () => `Jour ${G.day} / ${DAYS}${G.season > 1 ? `, saison ${G.season}` : ''}`,
     goal: () => GOALS[G.goal] ? GOALS[G.goal].t : 'Tous les objectifs sont atteints', prize: () => GOALS[G.goal] ? 'Prime ' + eur(GOALS[G.goal].r) : '',
     dem: () => { const o = G.time < 480 ? 0 : 1, d = G.demand(o); return d.want || d.hotel ? `Prévision ${o ? 'demain' : 'aujourd’hui'} : environ ${n0(d.day + d.pm + d.hotel)} skieurs` : 'Personne ne viendra tant qu’aucune piste n’est ouverte'; },
