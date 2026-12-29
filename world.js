@@ -156,13 +156,15 @@ class World {
   }
   buildLift(l) {
     const T = this.T, col = { teleski: '#4c7a8c', siege: '#d9482b', rapide: '#2456a6', cabine: '#c42a39' }[l.type], K = [], g = l.hd, tk = l.type === 'teleski';
-    const stat = (s, big) => { const w = big ? 5 : 3.2, y = s.y; K.push([box(w, 1.2, w * 1.5), '#ccd3dc', s.x, y + .3, s.z, g], [box(w * .95, 1.5, w * 1.4), col, s.x, y + 3.1, s.z, g], [box(w * 1.05, .3, w * 1.5), '#f7faff', s.x, y + 4, s.z, g]); for (const a of [-1, 1]) for (const b of [-1, 1]) { const px = a * w * .4, pz = b * w * .6; K.push([box(.3, 2, .3), '#59616d', s.x + px * Math.cos(g) + pz * Math.sin(g), y + 1.6, s.z - px * Math.sin(g) + pz * Math.cos(g)]); } };
+    const stat = (s, big) => { const w = big ? 5.4 : 4.4, y = s.y; K.push([box(w, .7, w * 1.5), '#e3e9f0', s.x, y - .32, s.z, g], [box(w * .95, 1.5, w * 1.4), col, s.x, y + 3.1, s.z, g], [box(w * 1.05, .3, w * 1.5), '#f7faff', s.x, y + 4, s.z, g]); for (const a of [-1, 1]) for (const b of [-1, 1]) { const px = a * w * .4, pz = b * w * .6; K.push([box(.3, 2.7, .3), '#59616d', s.x + px * Math.cos(g) + pz * Math.sin(g), y + 1.25, s.z - px * Math.sin(g) + pz * Math.cos(g)]); } };
     if (tk) for (const s of [l.a, l.b]) K.push([box(1.2, 3, 1.6), col, s.x, s.y + 1.5, s.z, g], [box(1.6, .25, 2), '#f7faff', s.x, s.y + 3.1, s.z, g], [box(2.2, 2, 2), '#a8693f', s.x + l.dz * 3.6, s.y + 1, s.z - l.dx * 3.6, g]); else { stat(l.a, l.type !== 'siege'); stat(l.b, l.type !== 'siege'); }
-    l.P.forEach((p, i) => { if (!i || i === l.P.length - 1) return; const h = p.y - p.gy + .3; K.push([cyl(.16, .3, h + .8, 7), '#7e8894', p.x, p.gy + h / 2 - .4, p.z], [box(2.5, .24, .34), '#59616d', p.x, p.y + .2, p.z, g]); });
+    l.P.forEach((p, i) => { if (!i || i === l.P.length - 1) return; const h = p.y - p.gy + .3; K.push([cyl(.16, .3, h + .8, 7), '#7e8894', p.x, p.gy + h / 2 - .4, p.z], [box(Math.hypot(l.nx, l.nz) * 2 + .7, .24, .34), '#59616d', p.x, p.y + .2, p.z, g]); });
     const cab = []; for (const s of [1, -1]) for (let i = 1; i < l.P.length; i++) { const a = l.P[i - 1], b = l.P[i], L = b.d - a.d, c = box(.09, .09, L); c.rotateX(-Math.asin((b.y - a.y) / L)); cab.push([c, '#2b313b', (a.x + b.x) / 2 + l.nx * s, (a.y + b.y) / 2, (a.z + b.z) / 2 + l.nz * s, g]); }
     const m = new T3.Mesh(merged(K), this.mat); m.castShadow = true; m.receiveShadow = true; this.net.add(m, new T3.Mesh(merged(cab), this.mat));
-    const seats = l.type === 'rapide' ? 2.2 : 1.7, geo = tk ? merged([[box(.05, 1.5, .05), '#333', 0, -.75, 0], [box(.9, .1, .1), '#333', 0, -1.5, 0]]) : l.type === 'cabine' ? merged([[box(.1, .9, .1), '#444', 0, -.4, 0], [box(1.7, 1.7, 2.1), col, 0, -1.8, 0], [box(1.76, .8, 2.16), '#bfe0f2', 0, -1.6, 0], [box(1.3, .16, 1.7), '#fff', 0, -.9, 0]]) : merged([[box(.09, 1.5, .09), '#444', 0, -.75, 0], [box(seats, .14, .7), col, 0, -1.7, 0], [box(seats, .7, .12), col, 0, -1.4, -.36], [box(seats, .07, .07), '#ddd', 0, -1.2, .4]]);
-    const n = Math.max(2, Math.floor(2 * l.len / LIFTS[l.type].gap)), im = new T3.InstancedMesh(geo, this.mat, n); im.castShadow = true; im.frustumCulled = false; this.net.add(im); this.movers.push({ l, im, n, t: 0 });
+    // sièges à l'échelle des passagers ; l'écart entre véhicules est celui d'une vraie ligne
+    const V0 = { teleski: [2, 2.4, .56], siege: [4, 3.8, .56], rapide: [6, 4.4, .55], cabine: [0, 7, 0] }[l.type], [seats, gap, space] = V0, w = seats * space + .1, G2 = '#444b55', chair = () => { const K = [[cyl(.04, .04, .95, 6), G2, 0, -.47, -.12], [box(w * .8, .06, .06), G2, 0, -.95, -.12], [box(w, .1, .5), '#20242c', 0, -1.7, .02], [box(w, .5, .07), col, 0, -1.4, -.24], [box(w - .1, .045, .045), '#c9d0d8', 0, -1.3, .42], [box(w - .3, .04, .04), '#8b949e', 0, -2.22, .52]]; for (const s of [-1, 1]) K.push([box(.05, .8, .05), G2, s * w * .4, -1.32, -.24], [box(.045, .045, .68), '#c9d0d8', s * (w / 2 - .05), -1.3, .09], [box(.035, .95, .035), '#8b949e', s * (w / 2 - .18), -1.76, .48]); return merged(K); };
+    const geo = tk ? merged([[box(.035, 1.5, .035), '#2a2f38', 0, -.75, 0], [box(1.1, .07, .07), '#2a2f38', 0, -1.5, 0], [cyl(.12, .12, .16, 8), '#59616d', 0, -.05, 0]]) : l.type === 'cabine' ? merged([[box(.1, .9, .1), '#444', 0, -.4, 0], [box(1.7, 1.7, 2.1), col, 0, -1.8, 0], [box(1.76, .8, 2.16), '#bfe0f2', 0, -1.6, 0], [box(1.3, .16, 1.7), '#fff', 0, -.9, 0]]) : chair();
+    const n = Math.max(2, Math.floor(2 * l.len / gap)), im = new T3.InstancedMesh(geo, this.mat, n), mid = (seats - 1) / 2; im.castShadow = true; im.frustumCulled = false; this.net.add(im); this.movers.push({ l, im, n, t: 0, seats, space, order: [...Array(seats).keys()].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid)), occ: Array.from({ length: n }, () => ({})) });
   }
   buildBuild(b) {
     const y = b.y - .5, x = b.x, z = b.z; if (b.type === 'resto') { const p = this.chalet(7, 3, 5.4, '#8a4f2e'); p[0].push([box(8.4, .4, 4), '#b98352', 0, 1, 4.2]); for (let i = 0; i < 4; i++) p[0].push([cyl(.7, .7, .1, 10), '#f7faff', -3 + i * 2, 1.9, 4.5], [cyl(.05, .05, 2.2, 5), '#666', -3 + i * 2, 2.1, 4.5], [cone(1.1, .6, 8), i % 2 ? '#e0342b' : '#ffcf33', -3 + i * 2, 3.3, 4.5]); this.put(this.net, p, x, y, z); }
@@ -223,14 +225,7 @@ class World {
   }
   ghostZones(list, on) { this.clear(this.ghost); for (const z of list) { const c = zoneXZ(z.key), r = HALF - 3, s = []; for (const [a, b, d, e] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) for (let i = 0; i < 40; i++) s.push({ x: c.x + r * lerp(a, d, i / 40), z: c.z + r * lerp(b, e, i / 40) }); s.push({ ...s[0] }); const y = z.key === on; this.ghost.add(this.strip(s, y ? 2.4 : 1.3, () => (y ? '#d9342b' : '#ffcf33'), .95)); this.tag(z.name, y ? '#d9342b' : '#16243a', c.x, this.T.h(c.x, c.z) + 12, c.z, null, this.ghost); } }
   select(o) { this.clear(this.ghost); if (!o) return; if (o.s) this.ghost.add(this.strip(o.s, 4.6, () => '#ffcf33', .45)); else if (o.P) { this.ring(o.a, 6, '#ffcf33'); this.ring(o.b, 6, '#ffcf33'); } else this.ring(o, 7, '#ffcf33'); }
-  // ---------- skieurs, dameuses, flocons ----------
-  initSkiers() {
-    const M = this.maxSk = 700; const g = merged([[box(.5, .75, .36), '#fff', 0, .95, 0], [new T3.IcosahedronGeometry(.26, 1), '#f2c9a4', 0, 1.52, 0], [new T3.SphereGeometry(.29, 8, 5, 0, 7, 0, 1.5), '#ddd', 0, 1.56, 0], [box(.46, .55, .3), '#39424e', 0, .38, 0], [box(.13, .07, 1.7), '#222', -.16, .06, .1], [box(.13, .07, 1.7), '#222', .16, .06, .1]]);
-    this.sk = new T3.InstancedMesh(g, this.mat, M); this.sk.castShadow = true; this.sk.frustumCulled = false; this.sk.count = 0; this.sk.instanceColor = new T3.InstancedBufferAttribute(new Float32Array(M * 3), 3); this.scene.add(this.sk);
-    this.cols = ['#ff4d3a', '#ffcf33', '#2f86ff', '#22b573', '#ff7ab8', '#ffffff', '#8a5cf0', '#ff9330'].map(C); this.o = new T3.Object3D(); this.o.rotation.order = 'YXZ';
-    this.gr = new T3.InstancedMesh(merged([[box(2.1, .7, 3), '#d9342b', 0, .85, 0], [box(1.7, 1, 1.2), '#d9342b', 0, 1.6, .5], [box(1.74, .6, 1.24), '#26303c', 0, 1.75, .5], [box(.55, .8, 3.3), '#23272e', -1.15, .45, 0], [box(.55, .8, 3.3), '#23272e', 1.15, .45, 0], [box(3.4, .8, .2), '#ffcf33', 0, .5, 2.1], [box(3, .3, 1), '#444', 0, .3, -2.1]]), this.mat, 8); this.gr.frustumCulled = false; this.gr.count = 0; this.scene.add(this.gr);
-    this.gl = new T3.InstancedMesh(new T3.SphereGeometry(.45, 8, 6), new T3.MeshBasicMaterial({ color: '#fff3c0' }), 8); this.gl.count = 0; this.gl.frustumCulled = false; this.scene.add(this.gl);
-  }
+  // ---------- flocons (skieurs et sièges : skiers.js) ----------
   initSnow() {
     const n = this.small ? 1800 : 4000, p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = Math.random(); const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(p, 3));
     this.fl = new T3.Points(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, w: { value: 0 }, c: { value: V(0, 0, 0) }, o: { value: 0 }, k: { value: C('#fff') }, rain: { value: 0 }, px: { value: this.r.getPixelRatio() } },
@@ -241,7 +236,7 @@ class World {
   // ---------- image ----------
   frame(dt, G, run) {
     const now = this.clock = (this.clock || 0) + dt, T = this.T; if (!T) return; const tm = G ? G.time : 600, w = G ? G.weather() : { id: 'soleil', W: WX.soleil, wind: 10, cloud: .1, temp: -3 };
-    if (G) { this.paintSnow(G.depth); this.people(G); this.vehicles(G, run); this.nightWork(G, dt * run); } else { this.sk.count = this.gr.count = this.gl.count = 0; this.cs.visible = false; }
+    if (G) { this.paintSnow(G.depth); this.vehicles(G, run); this.people(G); this.nightWork(G, dt * run); } else { this.noPeople(); this.gr.count = this.gl.count = 0; this.cs.visible = false; }
     this.light(tm, w, dt); this.camera(dt, G); const u = this.fl.material.uniforms, fall = w.W.snow ? 1 : 0, rain = w.id === 'pluie' && w.temp > 1 ? 1 : 0; u.t.value = now; u.w.value += (w.wind * .22 - u.w.value) * .01; u.c.value.copy(this.cam.position); u.rain.value = rain; u.o.value += (fall * (rain ? .4 : .85) - u.o.value) * Math.min(1, dt * 1.5); this.fl.visible = u.o.value > .02;
     this.tags.visible = this.tagsOn && !this.ride; this.sky.position.copy(this.cam.position); this.r.render(this.scene, this.cam);
   }
@@ -261,16 +256,6 @@ class World {
     const c = Math.cos(v.pitch) * v.dist, x = v.x + Math.sin(v.yaw) * c, z = v.z + Math.cos(v.yaw) * c, gy = this.T.h(x, z); this.cam.position.set(x, Math.max(v.y + Math.sin(v.pitch) * v.dist, gy + 4), z); this.cam.lookAt(v.x, v.y, v.z);
   }
   startRide(o) { this.ride = { o, d: 0, v: o.s ? 13 : 7 }; this.onRide && this.onRide(true); }
-  people(G) {
-    const o = this.o, m = this.sk; let n = 0; const T = this.T; o.scale.setScalar(this.view.dist > 160 ? 1.35 : 1.1);
-    for (const a of G.agents) { if (n >= this.maxSk) break; let y = T.h(a.x, a.z), rx = 0, rz = 0, spin = 0; if (a.st === 'lift') { if (a.o.type === 'cabine') continue; if (a.o.type !== 'teleski') { y = a.y - 2.4; rx = -.1; } } else if (a.st === 'piste') { rz = -a.lean * .3; rx = .25; if (a.o.park) { const k = parkY(a.o, a.d); y += k.y; if (k.air) { rz = 0; const t = k.air * 6.283, c = a.col % 4; if (a.s === 2 && c === 0) { rx = -t; y += .8 * Math.sin(k.air * 3.14); } else if (a.s && c < 3) spin = t; else rx = -.15; } } } o.position.set(a.x, y, a.z); o.rotation.set(rx, a.hd + spin, rz); o.updateMatrix(); m.setMatrixAt(n, o.matrix); m.setColorAt(n, this.cols[a.col]); n++; }
-    m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
-  }
-  vehicles(G, run) {
-    const o = this.o; o.scale.setScalar(1); for (const v of this.movers) { const l = v.l, L = l.len; if (l.on) v.t = (v.t + LIFTS[l.type].speed * run * this.dtg) % (2 * L); const sw = Math.sin(this.clock * 1.3) * .03 * (1 + G.weather().wind / 25);
-      for (let i = 0; i < v.n; i++) { const d = (v.t + i * 2 * L / v.n) % (2 * L), up = d < L, p = along(l.P, up ? d : 2 * L - d), s = up ? 1 : -1; o.position.set(p.x + l.nx * s, p.y, p.z + l.nz * s); o.rotation.set(0, l.hd + (up ? 0 : Math.PI), l.type === 'teleski' ? 0 : sw * Math.sin(i)); o.updateMatrix(); v.im.setMatrixAt(i, o.matrix); } v.im.instanceMatrix.needsUpdate = true; }
-    const f = clamp(G.agents.length * (G.aw || 1) / (G.cars() * 2), 0, 1); G.builds.forEach(b => b.cars && b.cars.forEach((c, i) => c.visible = i < f * 10 + (G.agents.length ? 1 : 0)));
-  }
   nightWork(G, dt) {
     const t = G.time, on = t > 1065 || t < 340, ps = G.pistes.filter(p => p.conn && p.open), n = on ? Math.min(8, G.groomers, ps.length * 2) : 0, o = this.o; this.gt = (this.gt || 0) + dt * 5; this.gr.count = this.gl.count = n;
     for (let i = 0; i < n; i++) { const p = ps[i % ps.length], d = (this.gt + i * 37) % (2 * p.len), dn = d < p.len, q = along(p.s, dn ? d : 2 * p.len - d), a = p.s[q.i], b = p.s[q.i + 1], L = dist(a, b) || 1, s = dn ? 1.4 : -1.4, x = q.x - (b.z - a.z) / L * s, z = q.z + (b.x - a.x) / L * s, hd = Math.atan2(b.x - a.x, b.z - a.z) + (dn ? 0 : Math.PI); o.scale.setScalar(1); o.position.set(x, this.T.h(x, z), z); o.rotation.set(0, hd, 0); o.updateMatrix(); this.gr.setMatrixAt(i, o.matrix); o.position.set(x + Math.sin(hd) * 1.6, this.T.h(x, z) + 2.4, z + Math.cos(hd) * 1.6); o.updateMatrix(); this.gl.setMatrixAt(i, o.matrix); } this.gr.instanceMatrix.needsUpdate = this.gl.instanceMatrix.needsUpdate = true;

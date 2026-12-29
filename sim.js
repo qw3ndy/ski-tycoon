@@ -395,12 +395,31 @@ class Game {
     a.lastZ = null; if (o.k === 'p' && a.on === o.o) { a.st = 'piste'; a.o = o.o; a.d = o.d; a.o.n += a.w; return; }
     if (o.k === 'l') { a.st = 'queue'; a.o = o.o; a.wait = 0; o.o.q.push(a); }
     else {
-      const p = o.o; a.st = 'piste'; a.o = p; a.d = o.d; a.jump = 1; p.n += a.w; p.runs += a.w; p.total += a.w;
+      const p = o.o; a.st = 'piste'; a.o = p; a.d = o.d; a.jump = 1; p.n += a.w; p.runs += a.w; p.total += a.w; a.v = Math.min(a.v || 0, a.sp * .4); a.A = 0; a.lane = a.off; a.halt = p.m > 350 && Math.random() < .22 ? a.d + (.2 + Math.random() * .6) * (p.len - a.d) : 0; a.trip = !p.flat && Math.random() < (p.diff > a.s ? .09 : .02) ? a.d + (.15 + Math.random() * .7) * (p.len - a.d) : 0; a.rest = a.fall = 0;
       const over = p.diff - a.s - 1; let v = a.seen.has(p) ? 1.2 : 4.5; if (p.park && a.s) { v += 1.5 * a.s; this.say('freestyle', a.w); } if (p.park && !a.s) { v = -5; this.say('dur', a.w); } if (over >= 1) { v = -7 * over; this.say('dur', a.w); }
       if (p.q < .45) { v -= 4; this.say('neige', a.w); } else if (p.q > .8 && v > 0) { v += 1; this.say('bonneneige', a.w); }
       const c = p.n / Math.max(1, p.m * .11); if (c > 1) { v -= 3 * Math.min(2, c); this.say('foule', a.w); }
       a.sat = Math.min(100, a.sat + v); a.seen.add(p); a.runs++; p.q = Math.max(.05, p.q - a.w * .28 / p.m * (this.weather().temp > 3 ? 1.6 : 1));
     }
+  }
+  // évite les collisions : celui de derrière ralentit et s'écarte
+  spread() {
+    const M = new Map(); for (const a of this.agents) if (a.st === 'piste') { a.room = 1; const l = M.get(a.o); l ? l.push(a) : M.set(a.o, [a]); }
+    for (const l of M.values()) { if (l.length < 2) continue; l.sort((a, b) => a.d - b.d); for (let i = 0; i < l.length; i++) { const a = l[i]; for (let k = i + 1; k < l.length && k < i + 7; k++) { const b = l[k], e = b.d - a.d; if (e > 3) break; const s = (a.lat || 0) - (b.lat || 0); if (Math.abs(s) > 1.1) continue; a.room = Math.min(a.room, .55 + e * .15); a.lane = clamp((a.lane || 0) + (s >= 0 ? .12 : -.12), -1.9, 1.9); } } }
+  }
+  // vitesse et virages : on accélère dans la pente, on freine en traversée, on s'arrête parfois au bord
+  ski(a, p, dt) {
+    const c = along(p.s, a.d), s = p.s[c.i], e = p.s[c.i + 1], g = clamp((s.y - e.y) / (dist(s, e) || 1), 0, .8), air = p.park && parkY(p, a.d).air;
+    if (a.halt && a.d >= a.halt) { a.halt = 0; a.rest = 1.5 + Math.random() * 3; a.lane = a.off > 0 ? 2.7 : -2.7; } if (a.trip && a.d >= a.trip && !air) { a.trip = 0; a.fall = 1.5 + Math.random() * 2; a.v = 0; }
+    const cs = Math.cos(a.ph), want = a.rest > 0 ? 0 : a.sp * 1.1 * (p.g > .5 ? .8 : 1) * clamp(.72 + .28 * g / Math.max(.06, p.g || .2), .65, 1.35) * (1.18 - .36 * cs * cs) * (a.room || 1) * (p.len - a.d < 4 ? .7 : 1);
+    if (a.fall > 0) { a.fall -= dt; a.v = 0; return; } if (a.rest > 0) a.rest -= dt;
+    a.v = (a.v || 0) + (want - (a.v || 0)) * (1 - Math.exp(-dt * 2.5)); const ds = a.v * dt; a.d += ds;
+    a.kk = (a.kk || (a.kk = .85 + Math.random() * .35)); const k = [.44, .42, .54][a.s] * a.kk * (1 + clamp(g - .25, 0, .4)), A = (p.park ? .45 : [1.75, 1.6, 1.05][a.s]) * (g < .07 ? .3 : 1); if (!air) a.ph += k * ds;
+    a.A = (a.A || 0) + (A - (a.A || 0)) * (1 - Math.exp(-ds * .5)); a.k1 = k; a.off += ((a.lane === undefined ? a.off : a.lane) - a.off) * (1 - Math.exp(-ds * .35)); if (!(a.rest > 0) && Math.abs(a.lane) > 1.9) a.lane *= .5;
+  }
+  track(a, p, dt) {
+    const c = along(p.s, a.d), i = c.i, S = p.s, s = S[i], e = S[i + 1], u0 = S[Math.max(0, i - 1)], u3 = S[Math.min(S.length - 1, i + 2)], u = clamp((a.d - s.d) / ((e.d - s.d) || 1), 0, 1), X = lerp(e.x - u0.x, u3.x - s.x, u), Z = lerp(e.z - u0.z, u3.z - s.z, u), L = Math.hypot(X, Z) || 1, tx = X / L, tz = Z / L, w = clamp(a.off + Math.sin(a.ph) * a.A, -2.9, 2.9); a.lat = w;
+    this.glide(a, c.x - tz * w, c.z + tx * w, dt); a.hd = Math.atan2(tx, tz) - Math.atan(a.A * a.k1 * Math.cos(a.ph)); a.turn = Math.sin(a.ph) * clamp(a.A, 0, 1);
   }
   // place un skieur sur son tracé, en rattrapant en douceur l'écart au changement de piste
   glide(a, x, z, dt) { if (a.jump) { a.jump = 0; a.ox = a.x - x; a.oz = a.z - z; } const f = Math.exp(-dt * .45); a.ox = (a.ox || 0) * f; a.oz = (a.oz || 0) * f; a.x = x + a.ox; a.z = z + a.oz; }
@@ -417,10 +436,9 @@ class Game {
       if (a.d >= l.len) { a.st = 'hub'; a.hub = l.hb; a.pause = 1 + Math.random() * 3; a.lastLift = l; a.x = l.b.x + Math.random() * 4 - 2; a.z = l.b.z + Math.random() * 4 - 2; a.sat = Math.min(100, a.sat + LIFTS[l.type].comfort * .4); } return;
     }
     if (a.st === 'piste') {
-      const p = a.o, d0 = a.d; a.d += a.sp * dt * (p.g > .5 ? .8 : 1); 
+      const p = a.o, d0 = a.d; this.ski(a, p, dt); if (a.rest > 0 || a.fall > 0) return this.track(a, p, dt);
       for (const q of p.hubs) if (q.d > d0 + .001 && q.d <= a.d && q.d < p.len - 3) if (this.time > a.home || Math.random() < .45) { p.n -= a.w; a.hub = q.h; a.d = q.d; const h = this.hubs[q.h]; if (this.time > a.home && h.village) { this.leave(a); return; } a.st = 'hub'; a.pause = 0; a.on = p; this.decide(a); a.on = null; if (a.st !== 'piste') return; if (a.o !== p) return; break; }
-      const c = along(p.s, a.d), i = c.i, s = p.s[i], e = p.s[i + 1], L = dist(s, e) || 1, tx = (e.x - s.x) / L, tz = (e.z - s.z) / L, k = .42 - a.s * .05, w = a.off + Math.sin(a.d * k + a.ph) * 1.5;
-      this.glide(a, c.x - tz * w, c.z + tx * w, dt); a.hd = Math.atan2(tx, tz) - Math.cos(a.d * k + a.ph) * .7; a.lean = Math.cos(a.d * k + a.ph);
+      this.track(a, p, dt);
       if (a.d >= p.len) { p.n -= a.w; a.st = 'hub'; a.hub = p.h1; a.pause = 1 + Math.random() * 2; }
     }
   }
@@ -440,11 +458,11 @@ class Game {
       if (l.broken > 0) { l.broken -= dt; if (l.broken <= 0) { l.broken = 0; this.status(); this.event(`${l.name} repart.`, 'ok'); } }
       const on = !l.why && T < LIFTS_END && T > OPEN - 20; l.on = on; l.credit = on ? Math.min(l.credit + LIFTS[l.type].cap / 60 * dt, (this.aw || 1) * 1.5 + 6) : 0;
       while (l.q.length && l.credit >= l.q[0].w && l.q[0].wait > 1.6) { const a = l.q.shift(); l.credit -= a.w; a.st = 'lift'; a.d = 0; l.rides += a.w; l.ws = (l.ws || 0) + a.wait * a.w; this.today.wait += a.wait * a.w; this.today.waitN += a.w; if (a.wait > 12) { a.sat -= Math.min(12, (a.wait - 12) * .3); this.say('attente', a.w); } else if (a.wait < 5) a.sat = Math.min(100, a.sat + .6); }
-      for (let i = 0; i < l.q.length; i++) { const a = l.q[i], row = Math.floor(i / 4), r = row % 16, s = Math.floor(row / 16); const tx = l.a.x - l.dx * (2.5 + r * .9) + l.dz * ((i % 4 - 1.5) * .8 + s * 4), tz = l.a.z - l.dz * (2.5 + r * .9) - l.dx * ((i % 4 - 1.5) * .8 + s * 4), c = Math.min(1, dt * 1.2); a.x += (tx - a.x) * c; a.z += (tz - a.z) * c; a.hd = l.hd; }
+      for (let i = 0; i < l.q.length; i++) { const a = l.q[i], row = Math.floor(i / 4), r = row % 16, s = Math.floor(row / 16); const tx = l.a.x - l.dx * (2.5 + r * .9) + l.dz * ((i % 4 - 1.5) * .8 + s * 4), tz = l.a.z - l.dz * (2.5 + r * .9) - l.dx * ((i % 4 - 1.5) * .8 + s * 4), D = Math.hypot(tx - a.x, tz - a.z), c = D > .01 ? Math.min(1, Math.max(3.2 * dt / D, dt * .5)) : 1; a.go = D; if (D > .6) a.hd = Math.atan2(tx - a.x, tz - a.z); else a.hd = l.hd; a.x += (tx - a.x) * c; a.z += (tz - a.z) * c; }
       if (on && l.rides > 100 && Math.random() < dt / 510 * (l.care ? .5 : 1) * (.012 + l.wear * .22)) { l.broken = l.care ? 8 + Math.random() * 4 : 50 + Math.random() * 90; this.status(); this.event(l.care ? `Petite panne sur ${l.name} : le technicien s’en occupe.` : `Panne sur ${l.name}. Envoie une équipe pour accélérer.`, l.care ? '' : 'bad'); }
     }
     while (this.arr.length && this.arr[this.arr.length - 1].t <= T) this.spawn(this.arr.pop().kind);
-    for (const a of this.agents) if (!a.gone) this.move(a, dt); if (this.agents.some(a => a.gone)) this.agents = this.agents.filter(a => !a.gone);
+    this.spread(); for (const a of this.agents) if (!a.gone) this.move(a, dt); if (this.agents.some(a => a.gone)) this.agents = this.agents.filter(a => !a.gone);
     if (cross(480)) this.plan(); if (cross(CLOSE)) this.close();
     if (T >= 1440) { this.time -= 1440; this.day++; this.wx.shift(); this.addWx(); this.lifts.forEach(l => l.wear = clamp(l.wear + (l.care ? -.1 : .022), 0, 1)); this.pistes.forEach(p => { p.runs0 = p.runs; p.runs = 0; }); this.lifts.forEach(l => { l.rides0 = l.rides; l.rides = 0; l.ws0 = l.ws || 0; l.ws = 0; }); this.builds.forEach(b => { b.served0 = b.served; b.served = 0; }); this.newBook(); this.planned = false; }
     if (cross(360)) this.night();
@@ -598,7 +616,7 @@ class Game {
   addLift(type, a, b, o = {}) {
     const e = evalLift(this.T, type, a, b); if (!o.free) { if (e.err) return { err: e.err }; if (e.cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(e.cost); }
     const l = { id: this.uid++, type, name: LIFTS[type].name.split(' ')[0] + ' ' + LNAMES[this.lifts.length % LNAMES.length], open: true, wear: .02, care: this.autoCare, broken: 0, rides: 0, rides0: 0, built: this.stamp(), ...o, ...e, q: [], credit: 0, val: [0, 0, 0] };
-    const L = dist(l.a, l.b); l.dx = (l.b.x - l.a.x) / L; l.dz = (l.b.z - l.a.z) / L; l.hd = Math.atan2(l.dx, l.dz); l.nx = l.dz * .9; l.nz = -l.dx * .9; delete l.free; this.lifts.push(l); if (!o.free) { this.graph(); this.goals(); } return l;
+    const L = dist(l.a, l.b); l.dx = (l.b.x - l.a.x) / L; l.dz = (l.b.z - l.a.z) / L; l.hd = Math.atan2(l.dx, l.dz); { const w = { teleski: .9, siege: 1.6, rapide: 2.1, cabine: 1.3 }[type]; l.nx = l.dz * w; l.nz = -l.dx * w; } delete l.free; this.lifts.push(l); if (!o.free) { this.graph(); this.goals(); } return l;
   }
   addPiste(pts, o = {}) {
     const e = o.flat ? evalFlat(this.T, pts) : evalPiste(this.T, pts, o.park); if (!o.free) { if (e.err) return { err: e.err }; if (e.cost > this.cash) return { err: 'Budget insuffisant' }; this.spend(e.cost); }
