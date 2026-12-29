@@ -14,6 +14,7 @@ Dans le dépôt : Settings, Pages, « Deploy from a branch », branche `main`, d
 
 - `sim.js` : relief, réseau, skieurs, météo, économie (sans affichage, tous les réglages d'équilibre sont en haut du fichier)
 - `world.js` : rendu 3D
+- `scenery.js` :  matière de la neige et de la roche, ciel, forêts, bâtiments et remontées
 - `skiers.js` : skieurs, surfeurs et passagers des remontées
 - `demo.js` : mode spectateur, une saison jouée toute seule
 - `ui.js` : interface, commandes, sauvegarde dans le navigateur

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ma station de ski</title>
-<meta name="claude:search" content="Jeu de simulation et de gestion d’une station de ski en 3D, dans l’esprit d’un tycoon. On choisit son massif, on trace les pistes, on installe téléskis, télésièges et télécabines, on fixe le prix des forfaits et on compose avec la météo, la neige et les avalanches. Montagne enneigée en 3D avec skieurs animés, panneaux blancs et accents rouges.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=b82d75d4">
+<meta name="claude:search" content="Jeu de simulation et de gestion d’une station de ski en 3D, dans l’esprit d’un tycoon. On choisit son massif, on trace les pistes, on installe téléskis, télésièges et télécabines, on fixe le prix des forfaits et on compose avec la météo, la neige et les avalanches. Montagne enneigée en 3D réaliste avec sapins, chalets, remontées et skieurs animés, du lever du soleil à la nuit ; interface claire et arrondie, accents rouges.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=a829223d">
 </head>
 <body>
 <canvas id="view" aria-label="Vue 3D de la station"></canvas>
@@ -16,6 +16,7 @@
 <main id="menu" hidden>
   <h1>Ma station de ski</h1>
   <p class="lead">Choisis un massif, trace tes pistes, installe les remontées et fais vivre la station pendant 40 jours de saison.</p>
+  <button id="resume" class="wide go" hidden></button>
   <div id="massifs" role="radiogroup" aria-label="Massif"></div>
   <div id="real" hidden>
     <label for="rsel">Domaine</label>
@@ -33,19 +34,22 @@
   <div class="row"><button id="start" class="go">Créer la station</button><button id="reroll">Autre relief</button></div>
   <button id="watch" class="wide">Regarder une saison en automatique</button>
   <button id="import" class="wide">Importer une station</button>
-  <button id="resume" class="wide" hidden></button>
   <p id="keep" class="note" hidden>Créer une nouvelle station remplacera cette partie.</p>
 </main>
 
 <div id="hud" hidden>
   <header id="top">
-    <div class="money"><b data-l="cash"></b><span data-l="name"></span></div>
-    <div><b data-l="on"></b><span>skieurs</span></div>
-    <div><b data-l="sat"></b><span>satisfaction</span></div>
-    <div class="opt"><b data-l="rep"></b><span>réputation</span></div>
-    <button id="wxbtn" aria-label="Météo et prévisions"><i id="wxi"></i><b data-l="temp"></b><span data-l="wind"></span></button>
-    <div class="clock"><b data-l="clock"></b><span data-l="day"></span></div>
-    <div id="speed" role="group" aria-label="Vitesse"></div>
+    <div class="grp">
+      <div class="money"><b data-l="cash"></b><span data-l="name"></span></div>
+      <div><b data-l="on"></b><span>skieurs</span></div>
+      <div><b data-l="sat"></b><span>satisfaction</span></div>
+      <div class="opt"><b data-l="rep"></b><span>réputation</span></div>
+    </div>
+    <div class="grp">
+      <button id="wxbtn" aria-label="Météo et prévisions"><i id="wxi"></i><b data-l="temp"></b><span data-l="wind"></span></button>
+      <div class="clock"><b data-l="clock"></b><span data-l="day"></span></div>
+      <div id="speed" role="group" aria-label="Vitesse"></div>
+    </div>
   </header>
   <button id="goal"><span>Objectif</span><strong data-l="goal"></strong><b data-l="prize"></b><em>Conseils</em></button>
   <div id="toasts" aria-live="polite"></div>
@@ -71,9 +75,10 @@
 <script src="three.min.js?v=ccabb6c3"></script>
 <script src="relief.js?v=7d83a2ef"></script>
 <script src="sim.js?v=b0239a77"></script>
-<script src="world.js?v=adfa4e55"></script>
+<script src="world.js?v=330140e5"></script>
+<script src="scenery.js?v=54f2276c"></script>
 <script src="skiers.js?v=2126e731"></script>
 <script src="demo.js?v=8dce040c"></script>
-<script src="ui.js?v=ce016c6d"></script>
+<script src="ui.js?v=9af42006"></script>
 </body>
 </html>

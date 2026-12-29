@@ -17,10 +17,12 @@
   const phaseName = d => phase(d).name;
 
   // ---------- accueil ----------
-  let demo = null, demoPace = 'normal', newsT = 0; let menu = true, real = null, prep = null, turnK = 0, asked = 0, autoName = 'Val Blanc'; const shapes = { reel: 'M0 35 9 25 15 28 27 8 33 17 38 13 47 27 53 20 64 31V40H0z', doux: 'M0 34 14 24 30 29 46 20 64 28V40H0z', combe: 'M0 34 13 16 24 25 40 9 52 23 64 18V40H0z', aiguille: 'M0 36 16 22 25 26 36 2 44 20 52 15 64 30V40H0z' };
+  let demo = null, demoPace = 'normal', newsT = 0; let menu = true, real = null, prep = null, turnK = 0, asked = 0, autoName = 'Val Blanc'; const RIDGE = { doux: [[0, 58], [22, 46], [48, 38], [74, 44], [104, 34], [134, 46], [160, 42]], combe: [[0, 40], [24, 24], [46, 44], [78, 52], [104, 42], [128, 18], [160, 36]], aiguille: [[0, 52], [26, 36], [44, 44], [70, 8], [84, 34], [104, 20], [122, 40], [160, 30]], reel: [[0, 54], [18, 40], [34, 44], [62, 14], [74, 24], [88, 18], [112, 40], [128, 32], [160, 48]] };
+  // vignette d'un massif : ciel, crête lointaine, versants éclairés et à l'ombre, lisière
+  const peak = id => { const P = RIDGE[id], n = P.length, up = P.map(p => p.join(' ')).join('L'), shade = P.map(([x, y], i) => i && i < n - 1 && y < P[i - 1][1] && y < P[i + 1][1] ? `M${x} ${y}L${P[i + 1][0]} ${P[i + 1][1]}L${P[i + 1][0] - 4} 90H${x + 6}L${x - 4} ${y + 30}L${x + 5} ${y + 16}z` : '').join(''); let t = 'M0 90'; for (let x = 0; x < 160; x += 7) t += `L${x} ${80 + Math.sin(x * .09) * 4}L${x + 3.5} ${68 + Math.sin(x * .09) * 4 - x * 13 % 6}`; return `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g${id}" x2="0" y2="1"><stop stop-color="#3f86c4"/><stop offset=".75" stop-color="#cfe4f2"/></linearGradient></defs><path fill="url(#g${id})" d="M0 0h160v90H0z"/><path fill="#b4cde0" d="M0 46 30 34l22 8 34-18 26 16 24-12 24 12v50H0z"/><path fill="#f7fafd" d="M${up}V90H0z"/><path fill="#9db7cf" d="${shade}"/><path fill="#1f3d33" d="${t}L160 78V90z"/></svg>`; };
   function loadSave() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
   function drawMenu(terr = true) {
-    $('massifs').innerHTML = [...MASSIFS, { id: 'reel', name: 'Relief réel', level: 'Vraies montagnes' }].map(m => `<button role="radio" aria-checked="${m.id === massif.id}" data-m="${m.id}"><svg viewBox="0 0 64 40"><path fill="#4b9add" d="M0 0h64v40H0z"/><path fill="#fff" d="${shapes[m.id]}"/><path fill="#2b5a45" d="M0 36l5-7 5 7 5-6 5 6 6-8 6 8 5-6 6 6 5-7 6 7 5-5 5 5v4H0z"/></svg>${m.name}<span>${m.level}</span></button>`).join('');
+    $('massifs').innerHTML = [...MASSIFS, { id: 'reel', name: 'Relief réel', level: 'Vraies montagnes' }].map(m => `<button role="radio" aria-checked="${m.id === massif.id}" data-m="${m.id}">${peak(m.id)}<b>${m.name}</b><span>${m.level}</span></button>`).join('');
     const isReal = massif.id === 'reel', wait = isReal && !real; $('real').hidden = $('rsrc').hidden = !isReal; $('start').disabled = $('watch').disabled = wait; $('reroll').hidden = isReal && !prep; $('reroll').textContent = isReal ? 'Autre orientation' : 'Autre relief'; $('mstats').hidden = wait; resume(); if (wait) return;
     if (terr) { massif.T = new Terrain(massif, seed); W.setTerrain(massif.T); W.paintSnow(massif.snow); if (innerWidth > 900) { W.goal.x = W.view.x = -34; } }
     $('mdesc').textContent = isReal ? `${massif.name} : relief réel, à l’échelle. Niveau ${massif.level.toLowerCase()}. Pistes et remontées restent à créer.` : massif.text; const T = massif.T; $('mstats').innerHTML = [['Sommet', n0(T.alt(T.max)) + ' m'], ['Dénivelé', n0((T.max - T.vh) * M) + ' m'], ['Neige en haut', massif.snow[1] + ' cm'], ['Budget', n0(massif.cash / 1000) + ' k€']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
@@ -46,7 +48,7 @@
     else { W.goal = { x: 0, z: 46, y: 0, dist: innerWidth < innerHeight ? 260 : 205, yaw: 0, pitch: .4 }; }
     G = new Game(save ? { massif: save.massif, relief: real, seed, save, name: save.name, terrain: massif.T } : { massif: massif.id, relief: massif.id === 'reel' ? real : null, seed, name: $('sname').value.trim() || 'Val Blanc', terrain: massif.T });
     G.onEvent = toast; G.onClose = r => { toast(`Jour ${r.day} terminé : ${n0(r.visitors)} skieurs, ${r.net >= 0 ? '+' : ''}${eur(r.net)}`, r.net >= 0 ? '' : 'bad'); if (r.visitors && r.sat < 60) { const t = G.satTips()[0]; if (t) toast(`Conseil : ${t.title.charAt(0).toLowerCase() + t.title.slice(1)}.`, ''); } evening = !demo; persist(); dirty = 1; }; G.onMorning = () => { persist(); dirty = 1; W.paintPistes(G); };
-    window.GAME = G; menu = false; $('menu').hidden = true; $('hud').hidden = false; W.rebuild(G); shown = null; setSpeed(0); sel = null; tool = null; open(null); if (!save && !watch) help(); live();
+    window.GAME = G; menu = false; W.raise = false; W.resize(); $('menu').hidden = true; $('hud').hidden = false; W.rebuild(G); shown = null; setSpeed(0); sel = null; tool = null; open(null); if (!save && !watch) help(); live();
   }
   function persist() { if (!G || demo) return; try { localStorage.setItem(KEY, JSON.stringify(G.save())); } catch { } }
 
@@ -191,7 +193,7 @@
     if (m === 'load' && incoming) { const s = incoming; try { cancel(); W.ride = null; begin(s); $('modal').hidden = true; persist(); toast(`${s.name} est chargée`, 'ok'); } catch (e) { console.error(e); $('jmsg').textContent = 'Impossible de charger cette station.'; } }
   }
   const toast2 = t => { const b = $('mbox').querySelector('[data-m=cp]'); if (b) b.textContent = t; };
-  function toMenu() { demoOff(); prep = null; $('rgeo').hidden = true; if (massif.id === 'reel') { const k = RELIEF.LIST.find(l => l[1] === massif.name); $('rsel').value = k ? k[0] : ''; $('rgeo').hidden = !!k; } $('modal').hidden = true; cancel(); G = null; window.GAME = null; W.ride = null; menu = true; $('hud').hidden = true; $('menu').hidden = false; drawMenu(); }
+  function toMenu() { demoOff(); prep = null; $('rgeo').hidden = true; if (massif.id === 'reel') { const k = RELIEF.LIST.find(l => l[1] === massif.name); $('rsel').value = k ? k[0] : ''; $('rgeo').hidden = !!k; } $('modal').hidden = true; cancel(); G = null; window.GAME = null; W.raise = 2; W.resize(); W.ride = null; menu = true; $('hud').hidden = true; $('menu').hidden = false; drawMenu(); }
 
   // ---------- mode spectateur ----------
   function watchSeason() {
@@ -277,8 +279,8 @@
 
   try { W = new World($('view')); } catch (e) { console.error(e); $('loadmsg').textContent = 'Ce navigateur ne peut pas afficher la 3D (WebGL est désactivé).'; }
   if (W) {
-    window.WORLD = W; const hot = window.claude && window.claude.hot; bind(); drawMenu(); requestAnimationFrame(loop); $('menu').hidden = false; $('load').hidden = true;
+    window.WORLD = W; const hot = window.claude && window.claude.hot; bind(); W.raise = 2; W.resize(); drawMenu(); requestAnimationFrame(loop); $('menu').hidden = false; $('load').hidden = true;
     if (hot) { try { hot.snapshot(() => ({ save: G && !demo ? G.save() : null })); const go = d => d && d.save && begin(d.save); hot.ready ? hot.ready(go) : go(hot.data); } catch { } }
-    if (document.fonts) document.fonts.load('600 34px "Barlow Semi Condensed"').then(() => G && W.makeTags(G)).catch(() => { });
+    if (document.fonts) document.fonts.load('600 30px Geist').then(() => G && W.makeTags(G)).catch(() => { });
   }
 }
