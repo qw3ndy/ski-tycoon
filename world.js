@@ -30,11 +30,12 @@ class World {
     this.view = { x: 0, z: 30, y: 10, dist: 190, yaw: 0, pitch: .5 }; this.goal = { ...this.view }; this.tagsOn = true; this.movers = []; this.initSkiers(); this.initSnow(); this.resize();
   }
   resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 56 : 42; const k = this.raise > 1 ? w <= 760 ? .2 : 0 : this.raise ? w < h ? .15 : .07 : 0; if (k) this.cam.setViewOffset(w, h, 0, h * k, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); }
+  unseat() { (this.movers || []).forEach(v => { v.geo.dispose(); v.far.dispose(); }); }
   clear(g) { g.traverse(o => { if (o !== g && o.geometry && !o.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); g.clear(); }
 
   // ---------- relief ----------
   setTerrain(T) {
-    this.T = T; this.uni.uBase.value = T.vh; this.clear(this.stat); this.clear(this.net); this.clear(this.tags); this.clear(this.ghost); this.movers = []; this.cannonPts = [];
+    this.T = T; this.uni.uBase.value = T.vh; this.unseat(); this.clear(this.stat); this.clear(this.net); this.clear(this.tags); this.clear(this.ghost); this.movers = []; this.cannonPts = [];
     for (const l of Object.values(this.lands || {})) { l.map.dispose(); l.mesh.material.dispose(); } this.lands = {}; this.forests = []; this.far = null; this.syncTiles();
     this.plantTrees(); this.buildVillage(); this.snowKey = '';
     this.goal = { x: 0, z: 26, y: T.h(0, 26), dist: innerWidth < innerHeight ? 270 : 215, yaw: -.25, pitch: .27 }; this.view = { ...this.goal };
@@ -84,7 +85,7 @@ class World {
   put(group, parts, x, y, z, ry = 0, mat = this.mat) { const g = new T3.Group(); const m = new T3.Mesh(merged(parts[0]), mat); m.castShadow = m.receiveShadow = true; g.add(m); if (parts[1].length) g.add(new T3.Mesh(merged(parts[1]), this.glow)); g.position.set(x, y, z); g.rotation.y = ry; group.add(g); return g; }
   // ---------- pistes et remontées ----------
   rebuild(G) {
-    this.G = G; this.syncTiles(); this.clear(this.net); this.movers = []; this.cannonPts = []; this.placeTrees(G); this.paintPistes(G); const T = this.T;
+    this.G = G; this.syncTiles(); this.unseat(); this.clear(this.net); this.movers = []; this.cannonPts = []; this.placeTrees(G); this.paintPistes(G); const T = this.T;
     for (const l of G.lifts) this.buildLift(l); for (const b of G.builds) this.buildBuild(b);
     this.buildPoles(G); this.buildEdges(G); this.buildPark(G); this.arrows(G);
     this.makeTags(G);

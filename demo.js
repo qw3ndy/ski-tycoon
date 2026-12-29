@@ -12,15 +12,32 @@ class Director {
   get P() { return PACES[this.pace]; }
   cut(s) { this.shot = s; this.spin = this.n++ % 2 ? 1 : -1; }
   ids() { const g = this.G; return new Set([...g.lifts, ...g.pistes, ...g.builds].map(o => o.id)); }
-  // dès que la caisse le permet, le domaine s'étend au lieu de doubler toujours la même remontée
+  // dès que la caisse le permet, le domaine s'étend : d'abord les terrains vides déjà achetés, puis une nouvelle parcelle, jusqu'à occuper tout le massif
   grow() {
-    const g = this.G; if (this.works !== 2 || g.day % 3 || g.day > DAYS - 6 || g.cash < 550000 || g.lifts.length > 14) return null; const b = g.cash - 220000;
-    for (const x of [{ k: 'sector' }, { k: 'zone' }]) { const p = g.fixPlan(x, b); if (!p.err && p.cost <= b && !p.go()) return { text: p.text, cost: p.cost, at: p.at }; } return null;
+    const g = this.G, rich = g.cash > 1.1e6; if (this.works !== 2 && !(rich && this.works === 1) || g.day > DAYS - 4 || g.cash < 480000 || g.lifts.length > 48) return null;
+    const b = g.cash - 220000, V = g.coverage(), go = x => { const p = g.fixPlan(x, b); return !p.err && p.cost <= b && !p.go() ? { text: p.text, cost: p.cost, at: p.at } : null; }, stuck = this.stuck === g.version;
+    let d = null; if (V.part > .45 || stuck) d = go({ k: 'zone' }); if (!d && !stuck) { d = go({ k: 'sector', wide: true }); if (!d) { d = go({ k: 'zone' }); if (!d) this.stuck = g.version; } } return d;
+  }
+  // un secteur que personne n'a le temps d'atteindre reçoit son propre départ en bus
+  shuttle() {
+    const g = this.G; if (this.works !== 2 || g.cash < 420000 || g.day > DAYS - 2) return null; const p = g.fixPlan({ k: 'build', type: 'navette' }, g.cash - 200000);
+    return !p.err && !p.go() ? { text: p.text, cost: p.cost, at: p.at } : null;
+  }
+  // quand l'argent ne manque plus, les remontées les plus empruntées gagnent en vitesse
+  faster() {
+    const g = this.G; if (this.works || g.day % 2 || g.cash < 1.5e6 || g.day > DAYS - 4) return null;
+    for (const l of g.lifts.filter(l => l.conn && l.type !== 'cabine' && l.type !== 'rapide').sort((a, b) => b.rides0 - a.rides0).slice(0, 4)) { const u = g.upgrades(l).find(q => q.type === 'rapide'); if (!u || u.cost > g.cash * .5) continue; const p = g.fixPlan({ k: 'up', id: l.id, type: 'rapide' }, g.cash * .5); if (!p.err && !p.go()) return { text: p.text, cost: p.cost, at: p.at }; } return null;
+  }
+  // assez de dameuses pour tout le domaine : les achats suivent l'ouverture des pistes
+  fleet() {
+    const g = this.G, n = Math.min(Math.ceil(g.pistes.reduce((a, p) => a + (p.conn ? p.m : 0), 0) / GROOMER.m) - g.groomers, Math.floor((g.cash - 200000) / GROOMER.cost)); if (n < 1 || g.day < 3) return;
+    const p = g.fixPlan({ k: 'groom', n }, g.cash - 200000); if (!p.err && !p.go()) this.h.note(p.text);
   }
   // un chantier à la fois, pour que chacun ait son plan
   work() {
+    this.G.autoMax = Math.max(400000, Math.round(this.G.cash * .4)); this.fleet();
     const g = this.G, had = this.ids(), types = new Map(g.lifts.map(l => [l.id, l.type])), zones = g.zones.length; let d = null;
-    if (!g.lifts.length) { for (const b of [g.cash - 80000, g.cash - 25000]) { const p = g.fixPlan({ k: 'sector' }, b); if (!p.err && !p.go()) { d = { text: p.text, cost: p.cost }; break; } } if (!d) return false; } else d = this.grow() || g.autoTips(1)[0]; if (!d) return false;
+    if (!g.lifts.length) { for (const b of [g.cash - 80000, g.cash - 25000]) { const p = g.fixPlan({ k: 'sector' }, b); if (!p.err && !p.go()) { d = { text: p.text, cost: p.cost }; break; } } if (!d) return false; } else d = this.shuttle() || this.grow() || this.faster() || g.autoTips(1)[0]; if (!d) return false;
     const neuf = [...g.lifts, ...g.pistes, ...g.builds].filter(o => !had.has(o.id) || types.has(o.id) && types.get(o.id) !== o.type); this.h.built(); const big = d.cost > 0 || neuf.length; if (!big) { this.h.note(d.text); return true; }
     const q = neuf.map(o => o.P ? [o.a, o.b] : o.s ? [o.s[0], o.s[o.s.length >> 1], o.s[o.s.length - 1]] : [o]).flat(); if (!q.length && g.zones.length > zones) q.push(zoneXZ(g.zones[g.zones.length - 1])); if (!q.length && d.at) q.push(d.at);
     const xs = q.map(p => p.x), zs = q.map(p => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); this.steps.push({ day: g.day, text: d.text, cost: d.cost });
