@@ -96,7 +96,7 @@ class World {
     const T = this.T, N = T.noise, want = this.small ? 2600 : 5200, L = []; let s = 7; const R = () => ((s = Math.imul(s, 48271) % 2147483647) & 0x7fffffff) / 2147483647;
     for (let t = 0; t < 40000 && L.length < want; t++) {
       const far = R() < .34, x = far ? (R() - .5) * 560 : (R() - .5) * 2 * (HALF - 1), z = far ? (R() - .5) * 480 + 10 : (R() - .5) * 2 * (HALF - 1), inn = Math.abs(x) < HALF && Math.abs(z) < HALF; if (far && inn) continue; const y = inn ? T.h(x, z) : T.f(x, z) - .4;
-      const e = (y - T.vh) / (T.max - T.vh), d = N(x * .025 + 11, z * .025) + .32 - Math.max(0, e - .3) * 1.7 + (Math.hypot(x, z - 100) < 60 ? -.12 : 0); if (R() > d * 1.5 || e > .72 || Math.hypot(x * .85, z - 98) < 27) continue;
+      const e = T.te(y), d = N(x * .025 + 11, z * .025) + .32 - Math.max(0, e - .3) * 1.7 + (Math.hypot(x, z - 100) < 60 ? -.12 : 0); if (R() > d * 1.5 || e > .72 || Math.hypot(x * .85, z - 98) < 27) continue;
       if (inn && T.slope(x, z) > .95) continue; L.push({ x, y, z, s: (.7 + R() * .75) * (1 - e * .35), r: R() * 6, v: R() });
     }
     this.addForest(L); this.placeTrees();
@@ -108,7 +108,7 @@ class World {
   }
   plantTile(c) {
     const T = this.T, N = T.noise, want = this.small ? 700 : 1700, L = [], R = makeRnd(c.x * 7 + c.z * 13 + 9001);
-    for (let t = 0; t < 9000 && L.length < want; t++) { const x = c.x + (R() - .5) * 2 * (HALF - 1), z = c.z + (R() - .5) * 2 * (HALF - 1), y = T.h(x, z), e = (y - T.vh) / (T.max - T.vh), d = N(x * .025 + 11, z * .025) + .3 - Math.max(0, e - .3) * 1.5; if (R() > d * 1.5 || e > .8 || T.slope(x, z) > .95) continue; L.push({ x, y, z, s: (.7 + R() * .75) * (1 - e * .35), r: R() * 6, v: R() }); }
+    for (let t = 0; t < 9000 && L.length < want; t++) { const x = c.x + (R() - .5) * 2 * (HALF - 1), z = c.z + (R() - .5) * 2 * (HALF - 1), y = T.h(x, z), e = T.te(y), d = N(x * .025 + 11, z * .025) + .3 - Math.max(0, e - .3) * 1.5; if (R() > d * 1.5 || e > .8 || T.slope(x, z) > .95) continue; L.push({ x, y, z, s: (.7 + R() * .75) * (1 - e * .35), r: R() * 6, v: R() }); }
     if (L.length) this.addForest(L);
   }
   placeTrees(G) {

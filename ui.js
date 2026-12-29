@@ -17,22 +17,34 @@
   const phaseName = d => phase(d).name;
 
   // ---------- accueil ----------
-  let menu = true; const shapes = { doux: 'M0 34 14 24 30 29 46 20 64 28V40H0z', combe: 'M0 34 13 16 24 25 40 9 52 23 64 18V40H0z', aiguille: 'M0 36 16 22 25 26 36 2 44 20 52 15 64 30V40H0z' };
+  let menu = true, real = null, prep = null, turnK = 0, asked = 0, autoName = 'Val Blanc'; const shapes = { reel: 'M0 35 9 25 15 28 27 8 33 17 38 13 47 27 53 20 64 31V40H0z', doux: 'M0 34 14 24 30 29 46 20 64 28V40H0z', combe: 'M0 34 13 16 24 25 40 9 52 23 64 18V40H0z', aiguille: 'M0 36 16 22 25 26 36 2 44 20 52 15 64 30V40H0z' };
   function loadSave() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
   function drawMenu(terr = true) {
-    $('massifs').innerHTML = MASSIFS.map(m => `<button role="radio" aria-checked="${m === massif}" data-m="${m.id}"><svg viewBox="0 0 64 40"><path fill="#4b9add" d="M0 0h64v40H0z"/><path fill="#fff" d="${shapes[m.id]}"/><path fill="#2b5a45" d="M0 36l5-7 5 7 5-6 5 6 6-8 6 8 5-6 6 6 5-7 6 7 5-5 5 5v4H0z"/></svg>${m.name}<span>${m.level}</span></button>`).join('');
+    $('massifs').innerHTML = [...MASSIFS, { id: 'reel', name: 'Relief réel', level: 'Vraies montagnes' }].map(m => `<button role="radio" aria-checked="${m.id === massif.id}" data-m="${m.id}"><svg viewBox="0 0 64 40"><path fill="#4b9add" d="M0 0h64v40H0z"/><path fill="#fff" d="${shapes[m.id]}"/><path fill="#2b5a45" d="M0 36l5-7 5 7 5-6 5 6 6-8 6 8 5-6 6 6 5-7 6 7 5-5 5 5v4H0z"/></svg>${m.name}<span>${m.level}</span></button>`).join('');
+    const isReal = massif.id === 'reel', wait = isReal && !real; $('real').hidden = $('rsrc').hidden = !isReal; $('start').disabled = wait; $('reroll').hidden = isReal && !prep; $('reroll').textContent = isReal ? 'Autre orientation' : 'Autre relief'; $('mstats').hidden = wait; resume(); if (wait) return;
     if (terr) { massif.T = new Terrain(massif, seed); W.setTerrain(massif.T); W.paintSnow(massif.snow); if (innerWidth > 900) { W.goal.x = W.view.x = -34; } }
-    $('mdesc').textContent = massif.text; const T = massif.T; $('mstats').innerHTML = [['Sommet', n0(T.alt(T.max)) + ' m'], ['Dénivelé', n0((T.max - T.vh) * M) + ' m'], ['Neige en haut', massif.snow[1] + ' cm'], ['Budget', n0(massif.cash / 1000) + ' k€']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+    $('mdesc').textContent = isReal ? `${massif.name} : relief réel, à l’échelle. Niveau ${massif.level.toLowerCase()}. Pistes et remontées restent à créer.` : massif.text; const T = massif.T; $('mstats').innerHTML = [['Sommet', n0(T.alt(T.max)) + ' m'], ['Dénivelé', n0((T.max - T.vh) * M) + ' m'], ['Neige en haut', massif.snow[1] + ' cm'], ['Budget', n0(massif.cash / 1000) + ' k€']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  }
+  function resume() {
     const s = loadSave(), r = $('resume'); r.hidden = $('keep').hidden = !s; if (s) r.textContent = `Reprendre ${s.name}, jour ${s.day}`;
   }
+  // ---------- relief réel ----------
+  $('rsel').innerHTML = RELIEF.LIST.map(([id, n, l]) => `<option value="${id}">${n} (${l})</option>`).join('') + '<option value="">Autre lieu dans le monde…</option>'; $('rsel').value = 'chamonix';
+  function useReal(r) { const f = $('sname'); real = r; massif = realMassif(r); seed = 42; if (f.value.trim() === autoName) f.value = autoName = r.name.slice(0, 28); drawMenu(); }
+  async function pickReal(job, busy) { const n = ++asked; real = null; massif = { id: 'reel', name: '' }; drawMenu(); $('mdesc').textContent = busy; try { const r = await job(); if (n === asked && menu) useReal(r); } catch (e) { if (n === asked && menu) $('mdesc').textContent = e.message === 'coordonnées' ? 'Je ne comprends pas ces coordonnées. Écris par exemple : 45.9237, 6.8694' : hosted ? 'Impossible de charger ce lieu ici. Les stations de la liste fonctionnent, et tous les lieux marchent sur la version GitHub du jeu.' : 'Impossible de charger ce relief. Vérifie ta connexion et réessaie.'; } }
+  function realChoice() { const id = $('rsel').value; $('rgeo').hidden = !!id; prep = null; if (id) pickReal(() => RELIEF.load(id), 'Chargement du relief…'); else { asked++; real = null; massif = { id: 'reel', name: '' }; drawMenu(); $('mdesc').textContent = 'Choisis un village au pied des pentes. Le jeu oriente la carte vers la montagne.'; } }
+  // accepte « 45.92, 6.87 », un lien Google Maps (@lat,lon) ou OpenStreetMap (#map=14/lat/lon)
+  function readPlace(t) { const m = /#map=[\d.]+\/(-?\d+\.?\d*)\/(-?\d+\.?\d*)/.exec(t) || /@(-?\d+\.?\d*),(-?\d+\.?\d*)/.exec(t) || /^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[;, ]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/.exec(t); if (!m) return null; const [a, b] = [m[1], m[2]].map(v => parseFloat(v.replace(',', '.'))); return Math.abs(a) < 80 && Math.abs(b) <= 180 ? [a, b] : null; }
+  function loadPlace() { const q = readPlace($('rpos').value); prep = null; pickReal(async () => { if (!q) throw new Error('coordonnées'); const p = await RELIEF.prepare(...q); prep = p; turnK = 0; return RELIEF.make(p, p.best[0], placeName(q)); }, 'Lecture des altitudes…'); }
+  const placeName = q => `Lieu ${q[0].toFixed(2)}, ${q[1].toFixed(2)}`;
   // cherche un relief où l'on peut vraiment tracer des pistes
   function goodSeed() {
     let best = 1, top = -1; for (let n = 0; n < 5; n++) { const s = Math.floor(Math.random() * 1e6) + 1, T = new Terrain(massif, s); let ok = 0; for (let k = 0; k < 60; k++) { const d = k % 2 ? 1 : -1, p = [{ x: 0, z: -20 }]; for (let i = 1; i < 6; i++) p.push({ x: d * Math.random() * 65 * Math.sin(i / 6 * 3.1), z: -20 + i * 17 }); p.push({ x: 0, z: 84 }); const e = evalPiste(T, p); if (!e.err) ok += 4 - e.diff; } if (ok > top) { top = ok; best = s; } } return best;
   }
   function begin(save) {
-    if (save) { massif = MASSIFS.find(m => m.id === save.massif); seed = save.seed; massif.T = new Terrain(massif, seed); W.setTerrain(massif.T); }
+    asked++; if (save) { real = save.relief || null; massif = real ? realMassif(real) : MASSIFS.find(m => m.id === save.massif); seed = save.seed; massif.T = new Terrain(massif, seed); W.setTerrain(massif.T); }
     else { W.goal = { x: 0, z: 46, y: 0, dist: innerWidth < innerHeight ? 260 : 205, yaw: 0, pitch: .4 }; }
-    G = new Game(save ? { massif: save.massif, seed, save, name: save.name, terrain: massif.T } : { massif: massif.id, seed, name: $('sname').value.trim() || 'Val Blanc', terrain: massif.T });
+    G = new Game(save ? { massif: save.massif, relief: real, seed, save, name: save.name, terrain: massif.T } : { massif: massif.id, relief: massif.id === 'reel' ? real : null, seed, name: $('sname').value.trim() || 'Val Blanc', terrain: massif.T });
     G.onEvent = toast; G.onClose = r => { toast(`Jour ${r.day} terminé : ${n0(r.visitors)} skieurs, ${r.net >= 0 ? '+' : ''}${eur(r.net)}`, r.net >= 0 ? '' : 'bad'); if (r.visitors && r.sat < 60) { const t = G.satTips()[0]; if (t) toast(`Conseil : ${t.title.charAt(0).toLowerCase() + t.title.slice(1)}.`, ''); } evening = true; persist(); dirty = 1; }; G.onMorning = () => { persist(); dirty = 1; W.paintPistes(G); };
     window.GAME = G; menu = false; $('menu').hidden = true; $('hud').hidden = false; W.rebuild(G); shown = null; setSpeed(0); sel = null; tool = null; open(null); if (!save) help(); live();
   }
@@ -179,7 +191,7 @@
     if (m === 'load' && incoming) { const s = incoming; try { cancel(); W.ride = null; begin(s); $('modal').hidden = true; persist(); toast(`${s.name} est chargée`, 'ok'); } catch (e) { console.error(e); $('jmsg').textContent = 'Impossible de charger cette station.'; } }
   }
   const toast2 = t => { const b = $('mbox').querySelector('[data-m=cp]'); if (b) b.textContent = t; };
-  function toMenu() { $('modal').hidden = true; cancel(); G = null; window.GAME = null; W.ride = null; menu = true; $('hud').hidden = true; $('menu').hidden = false; drawMenu(); }
+  function toMenu() { prep = null; $('rgeo').hidden = true; if (massif.id === 'reel') { const k = RELIEF.LIST.find(l => l[1] === massif.name); $('rsel').value = k ? k[0] : ''; $('rgeo').hidden = !!k; } $('modal').hidden = true; cancel(); G = null; window.GAME = null; W.ride = null; menu = true; $('hud').hidden = true; $('menu').hidden = false; drawMenu(); }
 
   // ---------- évènements ----------
   const act = {
@@ -199,7 +211,8 @@
   }
   function bind() {
     $('goal').onclick = () => { cancel(); W.select(null); open('tips'); };
-    $('massifs').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { massif = MASSIFS.find(m => m.id === b.dataset.m); drawMenu(); } }; $('reroll').onclick = () => { seed = goodSeed(); drawMenu(); };
+    $('massifs').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; if (b.dataset.m === 'reel') { if (massif.id !== 'reel') realChoice(); return; } asked++; massif = MASSIFS.find(m => m.id === b.dataset.m); drawMenu(); }; $('rsel').onchange = realChoice; $('rload').onclick = loadPlace; $('rpos').onkeydown = e => { if (e.key === 'Enter') loadPlace(); };
+    $('reroll').onclick = () => { if (massif.id === 'reel') { if (prep) useReal(RELIEF.make(prep, prep.best[++turnK % prep.best.length], placeName([prep.lat, prep.lon]))); return; } seed = goodSeed(); drawMenu(); };
     $('start').onclick = () => begin(); $('import').onclick = importModal; $('mbox').addEventListener('input', e => { if (e.target.id === 'jin') checkImport(e.target.value); if (e.target.id === 'jfile' && e.target.files[0]) e.target.files[0].text().then(t => { if ($('jin')) { $('jin').value = t; checkImport(t); } }); }); $('resume').onclick = () => { const s = loadSave(); s && begin(s); };
     $('speed').onclick = e => { const b = e.target.closest('button'); b && setSpeed(+b.dataset.s); }; $('wxbtn').onclick = () => { cancel(); open(tab === 'snow' ? null : 'snow'); };
     $('bar').onclick = e => { const b = e.target.closest('button'); if (!b) return; cancel(); W.select(null); open(tab === b.dataset.t ? null : b.dataset.t); };

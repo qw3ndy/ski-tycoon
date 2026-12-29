@@ -23,6 +23,8 @@ button.wide{width:100%}
 #menu h1{font-size:42px;font-weight:700}
 .lead{color:var(--soft)}
 #massifs{display:grid;gap:6px}
+#real,#rgeo{display:grid;gap:8px}#real[hidden],#rgeo[hidden],#mstats[hidden]{display:none}#rgeo .row{flex-wrap:nowrap}#rpos{flex:1;min-width:0}#rgeo .row button{flex:none;padding:0 16px}#rsel{width:100%;height:44px;border:1px solid #9fb0c6;border-radius:8px;background:#fff;color:var(--ink);font:500 16px var(--body);padding:0 10px}
+#rsrc{font-size:14px;color:var(--soft)}#rsrc summary{cursor:pointer}#rsrc p{margin-top:6px}
 #massifs button{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:10px;text-align:left;padding:6px 12px 6px 6px;font-family:var(--head);font-size:18px}
 #massifs svg{width:64px;height:40px;border-radius:5px;display:block}
 #massifs span{font:500 14px var(--body);color:var(--soft)}

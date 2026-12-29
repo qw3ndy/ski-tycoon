@@ -18,3 +18,9 @@ Dans le dépôt : Settings, Pages, « Deploy from a branch », branche `main`, d
 - `three.min.js` : Three.js r160 (licence MIT)
 
 Les `?v=` dans `index.html` évitent que le navigateur garde une ancienne version : change-les quand tu modifies un fichier.
+
+## Relief réel
+
+Le menu « Relief réel » propose 15 domaines connus (fichiers `relief/*.js`) et n'importe quel lieu par ses coordonnées. `relief.js` lit alors les altitudes dans les [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, hébergées par AWS), directement depuis le navigateur. Seul le relief est réel : ni pistes ni remontées. Ce jeu n'a aucun lien avec les stations citées.
+
+Sources : Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers ; Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich ; liste complète dans le menu du jeu et sur [la page d'attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).

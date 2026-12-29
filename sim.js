@@ -1,5 +1,6 @@
 // Simulation : relief, réseau de pistes et remontées, météo, skieurs, économie.
 // Aucun accès au DOM ni à la 3D ici. 1 unité = 12,5 m. Le temps est en minutes de jeu.
+if (typeof module !== 'undefined') globalThis.RELIEF = require('./relief.js').RELIEF;
 const M = 12.5, HALF = 130, GN = 200, VILLAGE = { x: 0, z: 86, r: 17 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -97,9 +98,15 @@ function makeNoise(seed) {
   };
 }
 
+// massif tiré d'un relief réel : climat et enneigement déduits des altitudes
+function realMassif(r) {
+  const f = RELIEF.field(r); let b = 0, top = -1e9, s = 0, n = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) b += f(i * 7, 98 + j * 7) / 25; for (let x = -125; x <= 125; x += 5) for (let z = -125; z <= 60; z += 5) { top = Math.max(top, f(x, z)); s += Math.hypot(f(x + 2, z) - f(x - 2, z), f(x, z + 2) - f(x, z - 2)) / 50; n++; }
+  s /= n; const line = clamp(4000 - Math.abs(r.lat) * 39, 300, 3800);
+  return { id: 'reel', name: r.name, field: f, base: Math.round(b), line, snow: [Math.round(clamp(38 + (b - 1250) * .044, 30, 110)), Math.round(clamp(85 + (top - 1800) * .058, 60, 230))], temp: clamp((1250 - b) * .006, -7, 2), wind: clamp(.75 + (top - 1800) / 3300, .7, 1.35), wet: 1.15, cash: 800000, level: s < .27 ? 'Facile' : s < .4 ? 'Intermédiaire' : 'Difficile', slope: s, text: '' };
+}
 class Terrain {
   constructor(m, seed) {
-    this.m = m; this.noise = makeNoise(seed); const n = this.noise;
+    this.m = m; this.noise = makeNoise(seed); const n = this.noise; if (m.field) { this.vh = 0; this.max = 0; this.tiles = {}; this.g = this.add('0,0'); this.g.forEach(h => { if (h > this.max) this.max = h; }); return; }
     this.pk = { x: n(3.3, 7.7) * 70, z: -92 + n(9.1, 2.2) * 14 };
     this.vh = 0; this.vh = this.raw(0, 100) + .5;
     this.max = 0; this.tiles = {}; this.g = this.add('0,0'); this.g.forEach(h => { if (h > this.max) this.max = h; });
@@ -112,6 +119,7 @@ class Terrain {
     return g;
   }
   raw(x, z) {
+    if (this.m.field) { const h = (this.m.field(x, z) - this.m.base) / M; return z < 112 ? h : lerp(h, Math.min(h, 5 + Math.max(0, z - 330) * .3), smooth(112, 165, z) * (1 - smooth(420, 640, z))); }
     const m = this.m, n = this.noise, wx = x + n(x * .02, z * .02) * 14, wz = z + n(x * .02 + 9, z * .02) * 12;
     const u = clamp((98 - wz) / 210, 0, 1), t = smooth(0, .45, u);
     let h = m.H * Math.pow(u, m.p);
@@ -155,6 +163,8 @@ class Terrain {
     const g = this.tile(x, z); if (!g) return this.f(x, z); const W = 2 * HALF, s = GN / W, a = clamp((x + HALF - Math.floor((x + HALF) / W) * W) * s, 0, GN - .001), b = clamp((z + HALF - Math.floor((z + HALF) / W) * W) * s, 0, GN - .001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * (GN + 1) + i;
     return lerp(lerp(g[k], g[k + 1], u), lerp(g[k + GN + 1], g[k + GN + 2], u), v);
   }
+  // étage des arbres : 0.72 à la limite de la forêt
+  te(y) { return this.m.field ? Math.max(0, .72 - (this.m.line - this.alt(y)) / 1310) : (y - this.vh) / (this.max - this.vh); }
   slope(x, z) { return Math.hypot(this.h(x + 1.5, z) - this.h(x - 1.5, z), this.h(x, z + 1.5) - this.h(x, z - 1.5)) / 3; }
   e(y) { return clamp((y - this.vh) / (this.max - this.vh), 0, 1); }        // altitude relative 0..1
   alt(y) { return Math.round(this.m.base + (y - this.vh) * M); }
@@ -228,7 +238,7 @@ function along(P, d) { let lo = 0, hi = P.length - 1; if (d <= 0) return { ...P[
 
 class Game {
   constructor(o) {
-    this.massif = MASSIFS.find(m => m.id === o.massif) || MASSIFS[1]; this.seed = o.seed; this.name = o.name || 'Ma station';
+    this.relief = o.relief || (o.save && o.save.relief) || null; this.massif = this.relief ? (o.terrain ? o.terrain.m : realMassif(this.relief)) : MASSIFS.find(m => m.id === o.massif) || MASSIFS[1]; this.seed = o.seed; this.name = o.name || 'Ma station';
     this.T = o.terrain || new Terrain(this.massif, this.seed);
     Object.assign(this, { day: 1, season: 1, time: 440, cash: this.massif.cash, loan: 0, rep: 45, goal: 0, uid: 1, pass: 28, passPm: 19, meal: 16, room: 75, groomers: 1, autoPida: false, autoCare: false, autoTip: false, autoMax: 150000, autoPass: 0, autoCannon: true,
       depth: this.massif.snow.slice(), snow24: 0, risk: 1, history: [], totals: { visitors: 0, net: 0, sat: 0, satW: 0 }, wx: [], last: null, seasonEnd: false, broke: false });
@@ -723,18 +733,18 @@ class Game {
     this.agents.forEach(a => { if (a.st === 'hub') a.o = null; }); this.graph(); }
   save() {
     const r = v => Math.round(v * 100) / 100, pick = (o, k) => Object.fromEntries(k.map(q => [q, o[q]])), C = ['name', 'open', 'built'];
-    return { v: 1, massif: this.massif.id, seed: this.seed, name: this.name, zones: this.zones, edits: this.edits, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCare', 'autoTip', 'autoMax', 'autoPass', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
+    return { v: 1, massif: this.massif.id, ...(this.relief ? { relief: this.relief } : {}), seed: this.seed, name: this.name, zones: this.zones, edits: this.edits, ...pick(this, ['day', 'season', 'time', 'cash', 'loan', 'rep', 'goal', 'pass', 'passPm', 'meal', 'room', 'groomers', 'autoPida', 'autoCare', 'autoTip', 'autoMax', 'autoPass', 'autoCannon', 'depth', 'snow24', 'risk', 'history', 'totals', 'wx', 'last', 'seasonEnd', 'broke']),
       lifts: this.lifts.map(l => ({ ...pick(l, [...C, 'type', 'wear', 'care', 'rides0', 'link']), a: [r(l.a.x), r(l.a.z)], b: [r(l.b.x), r(l.b.z)] })), pistes: this.pistes.map(p => ({ ...pick(p, [...C, 'pts', 'art', 'q', 'cannons', 'aval', 'runs0', 'total', 'link', 'flat', 'park']) })), builds: this.builds.map(b => pick(b, ['type', 'x', 'z', 'name', 'built'])) };
   }
   // contrôle un fichier importé : ne garde que des valeurs connues et bornées
   static clean(r) {
-    if (!r || typeof r !== 'object' || !MASSIFS.some(m => m.id === r.massif) || !Array.isArray(r.lifts) || !Array.isArray(r.pistes) || !Array.isArray(r.builds)) throw new Error('format');
+    if (!r || typeof r !== 'object' || !(r.massif === 'reel' || MASSIFS.some(m => m.id === r.massif)) || !Array.isArray(r.lifts) || !Array.isArray(r.pistes) || !Array.isArray(r.builds)) throw new Error('format');
     const num = (v, a, b, d) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; }, int = (...a) => Math.round(num(...a)), str = (v, d) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 28) : d), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []), xy = v => num(v, 2 - 3 * HALF, 3 * HALF - 2, 0), zones = ['0,0']; for (let i = 0; i < 3; i++) for (const k of arr(r.zones, 10)) if (Object.hasOwn(ZONES, k) && !zones.includes(k) && ZONES[k].near.some(n => zones.includes(n))) zones.push(k);
     const own = p => zones.some(k => { const c = zoneXZ(k); return Math.abs(p.x - c.x) <= HALF && Math.abs(p.z - c.z) <= HALF; });
     const nums = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => /^[a-z]{1,20}$/.test(k)).slice(0, 30).map(([k, v]) => [k, num(v, -1e9, 1e9, 0)])), wid = v => (Object.hasOwn(WX, v) ? v : 'nuages');
     const rec = h => ({ day: int(h.day, 1, DAYS, 1), season: int(h.season, 1, 999, 1), ...Object.fromEntries(['visitors', 'sat', 'inn', 'out', 'net', 'wait'].map(k => [k, num(h[k], -1e9, 1e9, 0)])), book: { in: nums(h.book && h.book.in), out: nums(h.book && h.book.out) }, talk: Object.fromEntries(Object.entries(nums(h.talk)).filter(([k]) => Object.hasOwn(TALK, k))), wx: wid(h.wx) }), obj = v => v && typeof v === 'object';
-    const m = MASSIFS.find(q => q.id === r.massif), t = obj(r.totals) ? r.totals : {}, dep = arr(r.depth, 2), base = o => ({ open: o.open !== false, built: num(o.built, 0, 1e9, 0) });
-    const s = { v: 1, zones, edits: arr(r.edits, 800).filter(e => Array.isArray(e) && (e[0] === 'grade' || Object.hasOwn(EARTH, e[0]))).map(e => e[0] === 'grade' ? ['grade', xy(e[1]), xy(e[2]), GRADE_R, xy(e[4]), xy(e[5])] : [e[0], xy(e[1]), xy(e[2]), Object.hasOwn(SIZES, e[3]) ? Number(e[3]) : 16]), massif: m.id, seed: int(r.seed, 1, 4294967295, 42), name: str(r.name, 'Ma station'), day: int(r.day, 1, DAYS, 1), season: int(r.season, 1, 999, 1), time: num(r.time, 0, 1439, 440), cash: num(r.cash, -1e9, 1e10, m.cash), loan: num(r.loan, 0, 1e7, 0), rep: num(r.rep, 0, 100, 45), goal: int(r.goal, 0, GOALS.length, 0),
+    const relief = r.massif === 'reel' ? RELIEF.clean(r.relief) : null, m = relief ? realMassif(relief) : MASSIFS.find(q => q.id === r.massif), t = obj(r.totals) ? r.totals : {}, dep = arr(r.depth, 2), base = o => ({ open: o.open !== false, built: num(o.built, 0, 1e9, 0) });
+    const s = { v: 1, zones, edits: arr(r.edits, 800).filter(e => Array.isArray(e) && (e[0] === 'grade' || Object.hasOwn(EARTH, e[0]))).map(e => e[0] === 'grade' ? ['grade', xy(e[1]), xy(e[2]), GRADE_R, xy(e[4]), xy(e[5])] : [e[0], xy(e[1]), xy(e[2]), Object.hasOwn(SIZES, e[3]) ? Number(e[3]) : 16]), massif: m.id, ...(relief ? { relief } : {}), seed: int(r.seed, 1, 4294967295, 42), name: str(r.name, 'Ma station'), day: int(r.day, 1, DAYS, 1), season: int(r.season, 1, 999, 1), time: num(r.time, 0, 1439, 440), cash: num(r.cash, -1e9, 1e10, m.cash), loan: num(r.loan, 0, 1e7, 0), rep: num(r.rep, 0, 100, 45), goal: int(r.goal, 0, GOALS.length, 0),
       pass: int(r.pass, 10, 90, 28), passPm: int(r.passPm, 6, 60, 19), meal: int(r.meal, 8, 40, 16), room: int(r.room, 30, 200, 75), groomers: int(r.groomers, 1, 50, 1), autoPida: r.autoPida === true, autoCare: r.autoCare === true, autoTip: r.autoTip === true, autoMax: int(r.autoMax, 0, 1e6, 150000), autoPass: int(r.autoPass, 0, 90, 0), autoCannon: r.autoCannon !== false, depth: [0, 1].map(i => num(dep[i], 0, 260, m.snow[i])), snow24: num(r.snow24, 0, 300, 0), risk: int(r.risk, 1, 5, 1),
       history: arr(r.history, 80).filter(obj).map(rec), last: obj(r.last) ? rec(r.last) : null, totals: { visitors: num(t.visitors, 0, 1e9, 0), net: num(t.net, -1e10, 1e10, 0), sat: num(t.sat, 0, 1e12, 0), satW: num(t.satW, 0, 1e10, 0) }, wx: arr(r.wx, 6).filter(obj).map(w => ({ am: wid(w.am), pm: wid(w.pm), t: num(w.t, -40, 30, -3), w: num(w.w, .2, 3, 1) })), seasonEnd: r.seasonEnd === true, broke: r.broke === true,
       lifts: arr(r.lifts, 80).filter(l => obj(l) && Object.hasOwn(LIFTS, l.type) && Array.isArray(l.a) && Array.isArray(l.b)).map(l => ({ ...base(l), type: l.type, name: str(l.name, LIFTS[l.type].name), wear: num(l.wear, 0, 1, 0), care: l.care === true, rides0: int(l.rides0, 0, 1e7, 0), link: l.link === true, a: l.a.slice(0, 2).map(xy), b: l.b.slice(0, 2).map(xy) })).filter(l => l.a.length === 2 && l.b.length === 2 && Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) > 5 && own({ x: l.a[0], z: l.a[1] }) && own({ x: l.b[0], z: l.b[1] })),
@@ -749,4 +759,4 @@ class Game {
     s.pistes.forEach(p => this.addPiste(p.pts, { ...p, free: true })); s.builds.forEach(b => this.addBuild(b.type, b.x, b.z, { name: b.name, built: b.built, free: true })); while (this.wx.length < 6) this.addWx();
   }
 }
-if (typeof module !== 'undefined') module.exports = { Game, Terrain, MASSIFS, LIFTS, DIFFS, BUILDS, evalPiste, evalFlat, parkY, jumps, ZONES, EARTH, evalLift, VILLAGE, M };
+if (typeof module !== 'undefined') module.exports = { Game, Terrain, MASSIFS, LIFTS, DIFFS, BUILDS, evalPiste, evalFlat, parkY, jumps, ZONES, EARTH, evalLift, VILLAGE, M, realMassif };

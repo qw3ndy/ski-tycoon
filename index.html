@@ -6,7 +6,7 @@
 <title>Ma station de ski</title>
 <meta name="claude:search" content="Jeu de simulation et de gestion d’une station de ski en 3D, dans l’esprit d’un tycoon. On choisit son massif, on trace les pistes, on installe téléskis, télésièges et télécabines, on fixe le prix des forfaits et on compose avec la météo, la neige et les avalanches. Montagne enneigée en 3D avec skieurs animés, panneaux blancs et accents rouges.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=de924dad">
+<link rel="stylesheet" href="style.css?v=f3da57ee">
 </head>
 <body>
 <canvas id="view" aria-label="Vue 3D de la station"></canvas>
@@ -17,8 +17,17 @@
   <h1>Ma station de ski</h1>
   <p class="lead">Choisis un massif, trace tes pistes, installe les remontées et fais vivre la station pendant 40 jours de saison.</p>
   <div id="massifs" role="radiogroup" aria-label="Massif"></div>
-  <p id="mdesc"></p>
+  <div id="real" hidden>
+    <label for="rsel">Domaine</label>
+    <select id="rsel"></select>
+    <div id="rgeo" hidden>
+      <label for="rpos">Coordonnées du village, ou lien de carte</label>
+      <div class="row"><input id="rpos" autocomplete="off" spellcheck="false" placeholder="45.9237, 6.8694"><button id="rload">Charger</button></div>
+    </div>
+  </div>
+  <p id="mdesc" aria-live="polite"></p>
   <dl id="mstats"></dl>
+  <details id="rsrc" hidden><summary>Sources du relief</summary><p>Terrain Tiles, Mapzen, hébergées par AWS. Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers. Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich. United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. Norway terrain data © Kartverket. United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved. Canada terrain data contains information licensed under the Open Government Licence – Canada. Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017. New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved). Mexico terrain data source: INEGI, Continental relief, 2016. ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736.</p><p>Relief simplifié pour le jeu. Sans lien avec les stations citées.</p></details>
   <label for="sname">Nom de la station</label>
   <input id="sname" maxlength="28" value="Val Blanc" autocomplete="off">
   <div class="row"><button id="start" class="go">Créer la station</button><button id="reroll">Autre relief</button></div>
@@ -48,8 +57,9 @@
 <div id="modal" hidden><div id="mbox" role="dialog" aria-modal="true"></div></div>
 
 <script src="three.min.js?v=ccabb6c3"></script>
-<script src="sim.js?v=fe96c74b"></script>
-<script src="world.js?v=77a18db3"></script>
-<script src="ui.js?v=5ac9e9aa"></script>
+<script src="relief.js?v=7d83a2ef"></script>
+<script src="sim.js?v=defa3fbd"></script>
+<script src="world.js?v=997fa582"></script>
+<script src="ui.js?v=768e283e"></script>
 </body>
 </html>
